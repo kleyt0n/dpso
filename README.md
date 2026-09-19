@@ -14,6 +14,8 @@ uv run python main.py                          # run experiments + generate arti
 uv run python main.py --from-raw 2026-03-15_143022  # regenerate plots/tables from saved run
 ```
 
+Runs store timestamped raw results in `paper/outputs/raw/` and write the
+derived figures, tables, and CSV summary to `paper/outputs/`.
 
 ## How DPSO works
 
