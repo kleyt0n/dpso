@@ -27,6 +27,10 @@ $$
 
 where $\kappa$ is a Gaussian similarity kernel between a particle's personal best and the global best, and $\hat{d}$ points away from the global best. Particles whose personal bests have converged near the global best receive a repulsive push, preserving exploration. Setting $c_3 = 0$ recovers standard PSO.
 
+## Adaptive search
+
+The [adaptive experiments](experiments/README.md) compare an opt-in operator selector with PSO and DPSO, then test learned edit allocation on sorting programs and two SWE-bench Lite issues. The default experiment remains unchanged.
+
 ## License
 
 MIT

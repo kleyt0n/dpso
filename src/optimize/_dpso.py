@@ -66,6 +66,15 @@ def dpso_step(
     v_new = jnp.clip(v_std + v_mod, -v_max, v_max)
     x_new = jnp.clip(state.positions + v_new, config.lb, config.ub)
 
+    return evaluate_swarm(state, x_new, v_new, obj_fn)
+
+
+def evaluate_swarm(
+    state: PSOState,
+    x_new: jnp.ndarray,
+    v_new: jnp.ndarray,
+    obj_fn: Callable,
+) -> PSOState:
     fitness = jax.vmap(obj_fn)(x_new)
 
     improved = fitness < state.p_best_fit
