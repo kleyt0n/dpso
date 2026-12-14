@@ -12,6 +12,9 @@ from src.optimize._pso import init_swarm
 from src.utils._functions import MULTIMODAL_BENCHMARKS as BENCHMARKS, BenchmarkFunction
 
 
+HISTORY_DIR = Path("output/multimodal/factorial")
+
+
 def factorial(bench: BenchmarkFunction, dimension: int, seeds: jax.Array) -> dict[str, np.ndarray]:
     width = bench.ub - bench.lb
     config = DPSOConfig(40, dimension, 1000, lb=bench.lb / width, ub=bench.ub / width)
@@ -56,8 +59,7 @@ def checkpoint_comparisons(histories: dict[str, np.ndarray]) -> dict[tuple[int, 
 if __name__ == "__main__":
     jax.config.update("jax_enable_x64", True)
     seeds = jax.random.split(jax.random.key(42), 30)
-    output = Path("output/factorial")
-    output.mkdir(parents=True, exist_ok=True)
+    HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     comparisons = defaultdict(list)
     for dimension in (10, 30, 50):
         for benchmark in BENCHMARKS:
@@ -65,7 +67,7 @@ if __name__ == "__main__":
             for name, values in histories.items():
                 if not np.isfinite(values).all() or (np.diff(values, axis=1) > 0).any():
                     raise ValueError(f"Invalid history for {benchmark.name} at {dimension}D with {name}")
-            np.savez(output / f"{benchmark.name}-{dimension}.npz", **histories)
+            np.savez(HISTORY_DIR / f"{benchmark.name}-{dimension}.npz", **histories)
             for key, difference in checkpoint_comparisons(histories).items():
                 comparisons[*key, benchmark.group].append(difference)
 

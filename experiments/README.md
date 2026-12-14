@@ -15,11 +15,11 @@ uv run python -m experiments.continuous > continuous.csv
 
 ## Additional baselines
 
-The baseline sweep uses 1,001 batches of 40 points, with no early stopping, restarts or local refinement. The algorithms work in the unit cube, evaluate points mapped to each function's original box and retain the lowest observed objective. DE and CMA-ES reflect out-of-bounds coordinates into the cube.
+The baseline sweep uses 1,001 batches of 40 points, with no early stopping, restarts or local refinement. All methods use the same normalized box `[lb / width, ub / width]` and evaluate `f(width * x)`, where `width = ub - lb`. DE and CMA-ES reflect only out-of-bounds coordinates. In-bounds values pass through unchanged.
 
 - **Random search** samples each batch uniformly and independently.
 - **Differential evolution** uses DE/rand/1/bin with mutation factor 0.5, crossover probability 0.9, a forced mutant coordinate, three distinct donors excluding the target, and synchronous selection. The initial population counts as one batch.
-- **CMA-ES** uses a full covariance matrix, 20 parents with positive logarithmic weights, a uniform initial mean and initial step size 0.2. The covariance and path updates use the repaired points. The sampling and whitening eigenvalue floor is `1e-30`, and step size stays within `[1e-14, 1]`.
+- **CMA-ES** uses a full covariance matrix, 20 parents with positive logarithmic weights, a uniform initial mean and initial step size 0.2. The covariance and path updates use the repaired points. The mean advances by the current step size times the weighted normalized displacement. The sampling and whitening eigenvalue floor is `1e-30`, and step size stays within `[1e-14, 1]`.
 
 The comparison joins the CSVs by function, dimension and run index. It rejects incomplete, duplicated or nonfinite results. Each output row compares the unrounded medians over the same 30 run indices for two methods. A win favors the first method. The last three columns also count ties within the tolerance defined below. The initial distributions differ across algorithms.
 
@@ -28,12 +28,12 @@ Each cell below counts wins, ties and losses for the named DPSO variant against 
 | Baseline | Scaled DPSO with decay | Refined DPSO | Refined DPSO with tolerance |
 |---|---:|---:|---:|
 | Uniform search | **60**/0/0 | **60**/0/0 | **60**/0/0 |
-| Differential evolution | 26/0/**34** | **40**/3/17 | **35**/10/15 |
-| CMA-ES | 21/0/**39** | **34**/5/21 | **22**/19/19 |
+| Differential evolution | 26/0/**34** | **40**/4/16 | **35**/10/15 |
+| CMA-ES | 21/0/**39** | **32**/6/22 | **23**/18/19 |
 
 ## Factorial comparison in the paper
 
-The factorial runner uses 30 paired runs from seed 42 for each of 20 functions at 10, 30 and 50 dimensions. It saves one `output/factorial/<function>-<dimension>.npz` per setting. Each array holds the best objective after each swarm update, with shape `(30, 1000)`. All conditions share the same initial positions and iteration keys.
+The factorial runner uses 30 paired runs from seed 42 for each of 20 functions at 10, 30 and 50 dimensions. It saves one `output/multimodal/factorial/<function>-<dimension>.npz` per setting. Each array holds the best objective after each swarm update, with shape `(30, 1000)`. All conditions share the same initial positions and iteration keys.
 
 | Array | Initial normalized amplitude | Schedule |
 |---|---:|---|

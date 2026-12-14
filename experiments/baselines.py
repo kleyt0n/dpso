@@ -9,9 +9,9 @@ POPULATION = 40
 BATCHES = 1001
 
 
-def random_search(score, dimension, seed, batches):
+def random_search(score, dimension, seed, batches, lb=0.0, ub=1.0):
     def step(best, key):
-        points = jax.random.uniform(key, (POPULATION, dimension))
+        points = jax.random.uniform(key, (POPULATION, dimension), minval=lb, maxval=ub)
         return jnp.minimum(best, score(points).min()), None
 
     return jax.lax.scan(step, jnp.inf, jax.random.split(seed, batches))[0]
@@ -22,19 +22,24 @@ def donors(key, size):
     return jax.lax.top_k(ranks, 3)[1]
 
 
-def reflect(points):
-    return 1 - jnp.abs(jnp.mod(points, 2) - 1)
+def reflect(points, lb=0.0, ub=1.0):
+    width = ub - lb
+    offset = jnp.mod(points - lb, 2 * width)
+    folded = jnp.where(offset <= width, lb + offset, ub - (offset - width))
+    return jnp.where((points >= lb) & (points <= ub), points, folded)
 
 
-def differential_evolution(score, dimension, seed, batches):
+def differential_evolution(score, dimension, seed, batches, lb=0.0, ub=1.0):
     init, run = jax.random.split(seed)
-    population = jax.random.uniform(jax.random.split(init)[0], (POPULATION, dimension))
+    population = jax.random.uniform(
+        jax.random.split(init)[0], (POPULATION, dimension), minval=lb, maxval=ub
+    )
 
     def step(state, key):
         points, values = state
         select, cross, force = jax.random.split(key, 3)
         a, b, c = donors(select, POPULATION).T
-        mutant = reflect(points[a] + 0.5 * (points[b] - points[c]))
+        mutant = reflect(points[a] + 0.5 * (points[b] - points[c]), lb, ub)
         mask = jax.random.uniform(cross, points.shape) < 0.9
         slots = jax.random.randint(force, (POPULATION,), 0, dimension)
         mask = mask.at[jnp.arange(POPULATION), slots].set(True)
@@ -48,7 +53,7 @@ def differential_evolution(score, dimension, seed, batches):
     return values.min()
 
 
-def cma_es(score, dimension, seed, batches):
+def cma_es(score, dimension, seed, batches, lb=0.0, ub=1.0):
     d = dimension
     mu = POPULATION // 2
     weights = np.log(mu + 0.5) - np.log(np.arange(1, mu + 1))
@@ -67,11 +72,12 @@ def cma_es(score, dimension, seed, batches):
         eigenvalues, basis = jnp.linalg.eigh(covariance)
         scales = jnp.sqrt(jnp.maximum(eigenvalues, 1e-30))
         noise = jax.random.normal(key, (POPULATION, d))
-        points = reflect(mean + sigma * ((noise * scales) @ basis.T))
+        points = reflect(mean + sigma * ((noise * scales) @ basis.T), lb, ub)
         values = score(points)
         elite = points[jnp.argsort(values)[:mu]]
         steps = (elite - mean) / sigma
         shift = weights @ steps
+        next_mean = mean + sigma * shift
         whitened = basis @ ((basis.T @ shift) / scales)
         ps = (1 - cs) * ps + np.sqrt(cs * (2 - cs) * effective) * whitened
         length = jnp.linalg.norm(ps)
@@ -81,10 +87,10 @@ def cma_es(score, dimension, seed, batches):
         retain = 1 - c1 - cmu + (~active) * c1 * cc * (2 - cc)
         covariance = retain * covariance + c1 * jnp.outer(pc, pc) + cmu * (steps.T * weights) @ steps
         sigma = jnp.clip(sigma * jnp.exp(cs / damping * (length / chi - 1)), 1e-14, 1.0)
-        return (weights @ elite, sigma, covariance, ps, pc, jnp.minimum(best, values.min())), None
+        return (next_mean, sigma, covariance, ps, pc, jnp.minimum(best, values.min())), None
 
     init, run = jax.random.split(seed)
-    mean = jax.random.uniform(init, (d,))
+    mean = jax.random.uniform(init, (d,), minval=lb, maxval=ub)
     initial = mean, 0.2, jnp.eye(d), jnp.zeros(d), jnp.zeros(d), jnp.inf
     data = jnp.arange(batches), jax.random.split(run, batches)
     final, _ = jax.lax.scan(step, initial, data)
@@ -92,11 +98,14 @@ def cma_es(score, dimension, seed, batches):
 
 
 def compare(bench: BenchmarkFunction, dimension: int, seeds: jax.Array) -> np.ndarray:
+    width = bench.ub - bench.lb
+    lb, ub = bench.lb / width, bench.ub / width
+
     def score(points):
-        return jax.vmap(bench.fn)(bench.lb + (bench.ub - bench.lb) * points)
+        return jax.vmap(bench.fn)(width * points)
 
     def trial(seed):
-        return jnp.stack([search(score, dimension, seed, BATCHES)
+        return jnp.stack([search(score, dimension, seed, BATCHES, lb, ub)
                           for search in (random_search, differential_evolution, cma_es)])
 
     return np.asarray(jax.jit(jax.vmap(trial))(seeds))

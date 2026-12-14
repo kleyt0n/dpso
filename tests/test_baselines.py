@@ -1,13 +1,14 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
 import main
-from experiments import continuous, factorial, refinement
+from experiments import baselines, continuous, factorial, refinement
 from experiments.compare import compare_medians, read_scores
 from experiments.baselines import cma_es, differential_evolution, donors, random_search
 from src.utils._functions import BENCHMARKS, MULTIMODAL_BENCHMARKS
@@ -23,6 +24,38 @@ class BaselineTests(unittest.TestCase):
         indices = donors(jax.random.key(3), 40)
         for i, row in enumerate(np.asarray(indices)):
             self.assertEqual(len({i, *row}), 4)
+
+    def test_reflection_preserves_interior_precision(self):
+        points = jnp.array([0.0, jnp.nextafter(0.5, 0.0), 0.5, 1.0])
+        np.testing.assert_array_equal(baselines.reflect(points), points)
+
+    def test_reflection_in_shifted_box(self):
+        points = jnp.array([-2.5, -0.75, -1e-20, 0.0, 1e-20, 0.75, 2.5])
+        expected = jnp.array([-0.5, -0.25, -1e-20, 0.0, 1e-20, 0.25, 0.5])
+        np.testing.assert_array_equal(baselines.reflect(points, -0.5, 0.5), expected)
+
+    def test_baselines_use_swarm_coordinates(self):
+        bench = MULTIMODAL_BENCHMARKS[0]
+        width = bench.ub - bench.lb
+
+        def probe(score, dimension, seed, batches, lb=0.0, ub=1.0):
+            self.assertEqual((lb, ub), (bench.lb / width, bench.ub / width))
+            return score(jnp.full((1, dimension), 0.25))[0]
+
+        with patch.object(baselines, "random_search", probe), patch.object(baselines, "BATCHES", 2):
+            scores = baselines.compare(bench, 3, jax.random.split(jax.random.key(3), 1))
+        np.testing.assert_allclose(scores[0, 0], bench.fn(jnp.full(3, width * 0.25)), rtol=1e-6)
+
+    def test_identical_cma_parents_preserve_mean(self):
+        batches = []
+
+        def score(points):
+            batches.append(np.asarray(points))
+            return jnp.zeros(points.shape[0])
+
+        with jax.disable_jit(), patch.object(jax.random, "normal", return_value=jnp.zeros((40, 10))):
+            cma_es(score, 10, jax.random.key(3), 2)
+        np.testing.assert_array_equal(batches[1], batches[0])
 
     def test_budget_bounds_and_best_observed_score(self):
         for search in (random_search, differential_evolution, cma_es):

@@ -1,14 +1,18 @@
 import unittest
+from pathlib import Path
 
 import jax
 import numpy as np
 
-from experiments.factorial import checkpoint_comparisons, factorial
+from experiments.factorial import HISTORY_DIR, checkpoint_comparisons, factorial
 from src.optimize import DPSOConfig, dpso_run
 from src.utils._functions import BENCHMARKS
 
 
 class FactorialTests(unittest.TestCase):
+    def test_multimodal_history_directory(self):
+        self.assertEqual(HISTORY_DIR, Path("output/multimodal/factorial"))
+
     def test_registry_groups(self):
         groups = {bench.name: bench.group for bench in BENCHMARKS}
         self.assertEqual(groups["Exponential"], "unimodal")
