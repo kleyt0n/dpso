@@ -1,8 +1,8 @@
 # Multimodal optimization benchmark
 
-All runners use the 20 functions tagged `multimodal` in the registry, in 10, 30 and 50 dimensions. We selected this group after examining a broader sweep. Results describe these 60 settings. The other functions remain available for individual use.
+The main comparisons use the 20 functions tagged `multimodal` in the registry, in 10, 30 and 50 dimensions. We selected this group after examining a broader sweep. Results describe these 60 settings. The other functions remain available for individual use.
 
-Run from the repository root after `uv sync`. Each method uses 30 runs per setting and 40,040 evaluations per run. The first comparison uses seed 43 and covers seven methods. The factorial and adaptive sweeps use seed 42.
+Run from the repository root after `uv sync`. Each method uses 30 runs per setting and 40,040 evaluations per run. The first comparison uses seed 43 and covers seven methods. The factorial and adaptive operator selection sweeps use seed 42.
 
 ```bash
 uv run python -m unittest discover -s tests
@@ -30,6 +30,52 @@ Each cell below counts wins, ties and losses for the named DPSO variant against 
 | Uniform search | **60**/0/0 | **60**/0/0 | **60**/0/0 |
 | Differential evolution | 26/0/**34** | **40**/4/16 | **35**/10/15 |
 | CMA-ES | 21/0/**39** | **32**/6/22 | **23**/18/19 |
+
+## Multi-swarm DPSO and adaptive refinement
+
+After generating `refinement.csv` and `baselines.csv` above, run the following from the same directory.
+
+```bash
+uv run python -m experiments.multiswarm > multiswarm.csv
+uv run python -m experiments.multiswarm --transformed > transformed.csv
+uv run python -m experiments.multiswarm --report . > variants.csv
+uv run python -m experiments.multiswarm --transformed --report . > validation.csv
+```
+
+The runner recomputes refined DPSO (`fixed`) as a control. Here “fixed” refers to the 750-update switch time. All DPSO variants use normalized amplitude `0.1 * max(1 - t / 750, 0)^2` at zero-based update `t`. Seed 43 matches the original comparison. The runner maps over seeds sequentially to execute only the selected branches. Different floating-point reduction orders can change individual scores from the earlier vectorized run. The combined method has the same win, tie and loss counts against both implementations of the control when using the tolerance.
+
+- `multi` uses four groups of ten particles for 375 updates. Each group's best personal record drives its social term, similarity gate and repulsion direction. The swarm tracks a global best throughout and shares it after the groups merge.
+- `adaptive` uses one leader. At updates 625 and 750, continue only if the objective decrease over the last 125 updates exceeds half the previous block's decrease. Switch to local refinement otherwise, or at 875 at the latest.
+- `combined` applies both changes. `combined_pso` uses the same policy with zero repulsion. The three `_calls` columns record local evaluations for these adaptive policies. Initialization costs 40 calls. Each swarm update costs 40 more. The local budget is 15,000, 10,000 or 5,000 calls, so every run totals 40,040.
+
+The transformed check uses seed 45 and one new shift and rotation per dimension for Rastrigin, Ackley, Griewank, Salomon and Pinter. Each objective is `f(Q @ (x - shift))` in physical coordinates. The shift lies within 15% of the domain width from the origin. The rotation preserves orientation. Salomon is radial, so only the shift affects it. These are new instances of known functions. Each comparison uses 30 runs per setting and the same tolerance as the original study.
+
+To reproduce the exploratory pilot, which continued after any strict improvement, use the following commands. The transformed pilot uses different shifts, rotations and optimizer seeds.
+
+```bash
+mkdir -p pilot
+uv run python -m experiments.multiswarm --pilot > pilot/multiswarm.csv
+uv run python -m experiments.multiswarm --pilot --transformed > pilot/transformed.csv
+uv run python -m experiments.multiswarm --pilot --report . > pilot/variants.csv
+uv run python -m experiments.multiswarm --pilot --transformed --report . > pilot/validation.csv
+```
+
+On the original suite, the grouped pilot waited until update 875 in 1,693 of 1,800 runs and scored 19/13/28 against fixed-schedule refined DPSO. With the slowdown rule the counts at updates 625, 750 and 875 were 1,069, 402 and 329, respectively.
+
+The table counts wins, ties and losses for the first method. D+ is the single-leader control with 10,000 refinement calls. Matched PSO uses both changes with zero repulsion. Bold marks the larger count of wins or losses.
+
+| Comparison | Original | With tolerance | Transformed | With tolerance |
+|---|---:|---:|---:|---:|
+| Multiple leaders vs. D+ | 20/14/**26** | 17/21/**22** | 3/3/**9** | 3/3/**9** |
+| Adaptive refinement vs. D+ | 10/24/**26** | 5/35/**20** | 3/9/3 | 2/11/2 |
+| Combined vs. D+ | 19/13/**28** | 16/20/**24** | 4/3/**8** | 4/3/**8** |
+| Combined vs. matched PSO | **34**/14/12 | **31**/20/9 | **9**/4/2 | **9**/4/2 |
+| Combined vs. standard PSO | **49**/5/6 | **43**/11/6 | **9**/1/5 | **8**/2/5 |
+| Combined vs. refined PSO | **35**/11/14 | **31**/17/12 | **7**/3/5 | **7**/3/5 |
+| Combined vs. DE | **38**/4/18 | **33**/10/17 | 5/1/**9** | 5/1/**9** |
+| Combined vs. CMA-ES | **31**/5/24 | 20/19/**21** | 4/0/**11** | 2/2/**11** |
+| D+ vs. DE | **40**/4/16 | **35**/10/15 | 7/1/7 | 7/1/7 |
+| D+ vs. CMA-ES | **32**/6/22 | **23**/18/19 | 4/0/**11** | 2/2/**11** |
 
 ## Factorial comparison in the paper
 

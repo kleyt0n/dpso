@@ -47,7 +47,11 @@ def dpso_step(
     key: jax.Array,
     config: DPSOConfig,
     obj_fn: Callable,
+    *,
+    leaders: jax.Array | None = None,
 ) -> PSOState:
+    if leaders is None:
+        leaders = state.g_best
     k1, k2, k3 = jax.random.split(key, 3)
     N, D = state.positions.shape
     v_max = config.effective_v_max
@@ -60,9 +64,9 @@ def dpso_step(
     v_std = (
         config.omega * state.velocities
         + config.c1 * r1 * (state.p_best - state.positions)
-        + config.c2 * r2 * (state.g_best - state.positions)
+        + config.c2 * r2 * (leaders - state.positions)
     )
-    v_mod = compute_v_mod(state.positions, state.p_best, state.g_best, config.c3, sigma, r3)
+    v_mod = compute_v_mod(state.positions, state.p_best, leaders, config.c3, sigma, r3)
     v_new = jnp.clip(v_std + v_mod, -v_max, v_max)
     x_new = jnp.clip(state.positions + v_new, config.lb, config.ub)
 

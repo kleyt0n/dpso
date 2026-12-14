@@ -8,7 +8,10 @@ import numpy as np
 from src.utils._functions import MULTIMODAL_BENCHMARKS
 
 
-def read_scores(path: Path, methods: tuple[str, ...]) -> dict[str, np.ndarray]:
+def read_scores(
+    path: Path, methods: tuple[str, ...],
+    functions: tuple[str, ...] = tuple(b.name for b in MULTIMODAL_BENCHMARKS),
+) -> dict[str, np.ndarray]:
     records = {}
     with path.open(newline="") as stream:
         for row in csv.DictReader(stream):
@@ -17,7 +20,7 @@ def read_scores(path: Path, methods: tuple[str, ...]) -> dict[str, np.ndarray]:
                 raise ValueError(f"Duplicate run in {path}: {key}")
             records[key] = [float(row[method]) for method in methods]
 
-    keys = [(b.name, d, run) for d in (10, 30, 50) for b in MULTIMODAL_BENCHMARKS for run in range(30)]
+    keys = [(name, d, run) for d in (10, 30, 50) for name in functions for run in range(30)]
     if records.keys() != set(keys):
         raise ValueError(f"Expected 30 runs of every multimodal setting in {path}")
     values = np.array([records[key] for key in keys]).reshape(-1, 30, len(methods))
@@ -35,6 +38,13 @@ def compare_medians(a: np.ndarray, b: np.ndarray, tolerance: float = 0.0) -> tup
     return wins, len(delta) - wins - losses, losses
 
 
+def print_comparisons(scores: dict[str, np.ndarray]) -> None:
+    print("method,baseline,wins,ties,losses,tolerant_wins,tolerant_ties,tolerant_losses")
+    for method, baseline in combinations(scores, 2):
+        pair = scores[method], scores[baseline]
+        print(method, baseline, *compare_medians(*pair), *compare_medians(*pair, tolerance=1e-10), sep=",")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("refinement", type=Path)
@@ -42,7 +52,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     scores = read_scores(args.refinement, ("dpso_refined", "scaled_decay", "pso_refined", "pso"))
     scores.update(read_scores(args.baselines, ("random", "de", "cma_es")))
-    print("method,baseline,wins,ties,losses,tolerant_wins,tolerant_ties,tolerant_losses")
-    for method, baseline in combinations(scores, 2):
-        pair = scores[method], scores[baseline]
-        print(method, baseline, *compare_medians(*pair), *compare_medians(*pair, tolerance=1e-10), sep=",")
+    print_comparisons(scores)

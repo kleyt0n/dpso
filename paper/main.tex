@@ -39,7 +39,7 @@
 A swarm that concentrates around a promising point may miss better basins. Repelling particles from the leader can help them explore, but persistent repulsion can also limit the precision of the final solution.
 We introduce divergence-guided particle swarm optimization (DPSO), which weights repulsion by the similarity of personal and global records. We normalize the step by the search bounds and reduce it quadratically over the evaluation budget.
 We prove invariance to changes of units and bound the contribution of repulsion to terminal root mean square error in an unclipped model with a fixed attractor.
-We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses.
+We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Combining multiple leaders with adaptive refinement loses more often than it wins against the fixed refinement schedule, including on 15 new shifted and rotated instances.
 \end{abstract}
 
 \section{Introduction}
@@ -48,7 +48,7 @@ Particle swarm optimization (PSO) lets particles retain their own best discoveri
 
 We propose divergence-guided particle swarm optimization (DPSO) to intervene when personal records approach the leader. Each record determines the strength of a repulsive step through a Gaussian similarity weight. The current particle position determines the direction. Two choices affect how much this intervention costs in final accuracy. A fixed physical step changes its relative size with the units of the objective's inputs. A constant amplitude can also overwhelm the small velocities needed late in a run.
 
-We address these issues by expressing the update in normalized coordinates and reducing its amplitude with the remaining budget. We show how these choices affect the trajectory under changes of units, identify an absorbing state at exact collapse and bound the terminal effect of repulsion under a fixed attractor. We then vary scale and decay independently at a common evaluation budget. A second experiment gives both swarms the same local search to measure how much of the advantage remains after refinement. We also compare both methods with random search, differential evolution and covariance matrix adaptation.
+We address these issues by expressing the update in normalized coordinates and reducing its amplitude with the remaining budget. We show how these choices affect the trajectory under changes of units, identify an absorbing state at exact collapse and bound the terminal effect of repulsion under a fixed attractor. We then vary scale and decay independently at a common evaluation budget. A second experiment gives both swarms the same local search to measure how much of the advantage remains after refinement. We also compare both methods with random search, differential evolution and covariance matrix adaptation. Finally, we test temporary groups and a progress-based switch to refinement.
 
 \section{Related Work}
 
@@ -352,11 +352,69 @@ Table~\ref{tab:baselines} isolates how the choice of baseline affects the conclu
 
 Figure~\ref{fig:best} separates outright wins from ties. Refined DPSO and CMA-ES each attain the lowest median in 26 settings. Refined DPSO is the sole winner in 14 settings and CMA-ES in 20. For example, at $d=30$ CMA-ES wins on Rastrigin, DE wins on Pinter and refined DPSO wins on Whitley (Appendix~\ref{app:full}).
 
+\subsection{Multiple Leaders and Adaptive Refinement}
+\label{sec:multi}
+
+Can delaying agreement on a leader improve the basin we refine? Can recent progress tell us when to stop the swarm? We vary these choices independently, using the same random streams as the refinement study. We also run the combined policy with zero repulsion to isolate the contribution of DPSO.
+
+\paragraph{Multiple leaders.}
+We split the 40 particles into four fixed groups of ten. For the first 375 updates, each group uses its best personal record in place of $g$ for social attraction, the similarity gate and the direction of repulsion. We track the global record throughout. From update 376 onward, all particles follow this record. Groups may discover the same basin.
+
+\paragraph{When to refine.}
+Let $b_t$ be the best objective after $t$ updates and let $\Delta_t=b_{t-125}-b_t$. At $t=625$ and, if reached, $t=750$, we continue for another 125 updates only if
+\[
+    \Delta_t > \rho\,\Delta_{t-125}.
+\]
+We switch to refinement at the first failed comparison or at update 875. The fixed control switches at 750. All DPSO arms use $h_t=\max(1-t/750,0)^2$ for zero-based step $t$. This keeps the trajectories identical up to the first decision for a given topology. Every remaining call goes to the procedure in Appendix~\ref{app:refine}.
+
+\begin{proposition}[Budget and objective scaling]
+If the switch occurs after $s$ updates, the hybrid uses exactly $40{,}040$ evaluations. In exact arithmetic a change $f\mapsto af+c$, $a>0$, preserves the switch time and all proposed points under coupled draws.
+\end{proposition}
+\begin{proof}
+Initialization and updates cost $40(1+s)$ calls. The local procedure spends $40(1000-s)$, including the incomplete final round. All record comparisons are unchanged and all gains scale by $a$, so the same leaders and switch time follow by induction. The quadratic interpolation uses ratios of score differences. Scaling cancels, preserving curvature signs, proposals and selection.
+\end{proof}
+
+\begin{table*}[t]
+\centering
+\caption{Wins, ties and losses for the first method in each pair. D+ uses a single leader and 10,000 refinement calls. Combined uses four initial groups and the slowdown rule. Matched PSO uses both changes with zero repulsion. Bold marks the larger count of wins or losses. Green marks more wins than losses.}
+\label{tab:multi}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrr}
+\toprule
+& \multicolumn{2}{c}{Original (60 settings)} & \multicolumn{2}{c}{Transformed (15 settings)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Comparison & Exact & With tolerance & Exact & With tolerance \\
+\midrule
+Multiple leaders vs. D+ & 20/14/\textbf{26} & 17/21/\textbf{22} & 3/3/\textbf{9} & 3/3/\textbf{9} \\
+Adaptive refinement vs. D+ & 10/24/\textbf{26} & 5/35/\textbf{20} & 3/9/3 & 2/11/2 \\
+Combined vs. D+ & 19/13/\textbf{28} & 16/20/\textbf{24} & 4/3/\textbf{8} & 4/3/\textbf{8} \\
+\midrule
+Combined vs. matched PSO & \cellcolor{win}\textbf{34}/14/12 & \cellcolor{win}\textbf{31}/20/9 & \cellcolor{win}\textbf{9}/4/2 & \cellcolor{win}\textbf{9}/4/2 \\
+Combined vs. standard PSO & \cellcolor{win}\textbf{49}/5/6 & \cellcolor{win}\textbf{43}/11/6 & \cellcolor{win}\textbf{9}/1/5 & \cellcolor{win}\textbf{8}/2/5 \\
+Combined vs. refined PSO & \cellcolor{win}\textbf{35}/11/14 & \cellcolor{win}\textbf{31}/17/12 & \cellcolor{win}\textbf{7}/3/5 & \cellcolor{win}\textbf{7}/3/5 \\
+Combined vs. DE & \cellcolor{win}\textbf{38}/4/18 & \cellcolor{win}\textbf{33}/10/17 & 5/1/\textbf{9} & 5/1/\textbf{9} \\
+Combined vs. CMA-ES & \cellcolor{win}\textbf{31}/5/24 & 20/19/\textbf{21} & 4/0/\textbf{11} & 2/2/\textbf{11} \\
+\midrule
+D+ vs. DE & \cellcolor{win}\textbf{40}/4/16 & \cellcolor{win}\textbf{35}/10/15 & 7/1/7 & 7/1/7 \\
+D+ vs. CMA-ES & \cellcolor{win}\textbf{32}/6/22 & \cellcolor{win}\textbf{23}/18/19 & 4/0/\textbf{11} & 2/2/\textbf{11} \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\paragraph{Evaluation.}
+A pilot continued after any strict improvement ($\rho=0$). We then set $\rho=1/2$ to detect slowing progress. We retained the original 60 settings for development and drew 15 fresh shifted and rotated instances for a separate check. Each setting uses 30 runs. Appendix~\ref{app:transforms} details the transformations.
+
+In the pilot, the grouped swarm continued to step 875 in 1,693 of 1,800 runs on the original suite. It won 19 settings against D+, tied 13 and lost 28. The slowdown rule spread the switches across steps 625, 750 and 875 (1,069, 402 and 329 runs, respectively).
+
+Table~\ref{tab:multi} separates the effects of the two changes. Multiple leaders alone win 20 settings against D+ and lose 26. Adaptive refinement alone wins only ten. Combining the changes gives the same aggregate 19/13/28 as the pilot despite a substantial shift in the allocation of calls. Against CMA-ES, the combined method has more wins than losses under exact comparison, but one more loss than win with the tolerance from Section~\ref{sec:refinement}.
+
+On the transformed instances, the combined method beats matched PSO in nine settings and loses two, yet loses eight to D+ and eleven to CMA-ES. This comparison favors repulsion under a common switching rule. The two methods can still switch at different times because their progress differs.
+
 \section{Limitations and Conclusion}
 
-Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. The fixed-attractor bound excludes moving records, clipping and refinement.
+Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. We retain a single leader and the fixed switch at 750 updates. Neither alternative improved the aggregate result against that control. The fixed-attractor bound excludes moving records, clipping and refinement.
 
-These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. We tested one configuration per method. A prospective evaluation on unseen, rotated objectives would test how much the results depend on coordinate alignment.
+These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. We used one configuration per baseline. The transformed check reuses five function families and one new transformation per setting. It gives limited evidence about transfer to new tasks.
 
 \section*{Impact Statement}
 
@@ -420,6 +478,15 @@ Initialize 40 points uniformly and perform 1,000 synchronous DE/rand/1/bin updat
 
 \paragraph{CMA-ES.}
 Use the positive logarithmic recombination weights and learning rates of \citet[Appendix~C]{hansen2016cma}, with population 40, 20 parents, a uniform initial mean, identity covariance and initial step size $0.2$. Each of 1,001 generations samples a full Gaussian, evaluates reflected points and uses the best 20 repaired displacements to update the mean, paths and covariance. With current mean $m$, step size $\sigma$ and weighted normalized displacement $s$, the next mean is $m+\sigma s$. We recompute the eigendecomposition each generation, floor eigenvalues at $10^{-30}$ for sampling and whitening, and restrict step size to $[10^{-14},1]$.
+
+\subsection{Multiple Leaders and Transformed Instances}
+\label{app:transforms}
+
+Run \texttt{uv run python -m experiments.multiswarm} with seed 43 for the original suite. Groups are consecutive blocks of particle indices. The first minimum breaks ties within a group. The global record changes only on a strict improvement. We run seeds sequentially inside a compiled map so that only the selected search and refinement steps execute. We recompute the single-leader, fixed-budget control in the same map. Floating-point reduction order can differ from the vectorized run in Section~\ref{sec:refinement}. Control medians differ beyond the stated tolerance on one original setting and two transformed settings. Using either implementation gives the same tolerance counts for the combined method against D+.
+
+Add \texttt{--transformed} for the independent instance check. For Rastrigin, Ackley, Griewank, Salomon and Pinter, in that order, use $f(Q(x-u))$ on the original box. Each has a minimum at zero, so $u$ is a feasible minimizer. Evaluate the formula directly without clipping the rotated argument. Salomon depends only on radius, so only the shift changes its landscape.
+
+For dimension $d$ and zero-based function index $j$, initialize NumPy's default generator with $(2027,d,j)$. Draw each shift coordinate uniformly within $\pm 0.15$ times the box width. Factor a standard Gaussian $d\times d$ matrix by QR, multiply columns of $Q$ by the signs of the diagonal of $R$, then negate the first column if necessary for positive determinant. Use master seed 45 for optimizer draws. The pilot flag \texttt{--pilot} uses $\rho=0$ and, for transformed runs, generator seed 2026 and optimizer seed 44.
 
 \clearpage
 \section{Full Numerical Results}\label{app:full}
