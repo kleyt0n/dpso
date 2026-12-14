@@ -5,12 +5,14 @@
 \usepackage[preprint]{icml2027}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{tikz}
+\usepackage{colortbl}
 \newtheorem{theorem}{Theorem}
 \newtheorem{proposition}[theorem]{Proposition}
 \newcommand{\E}{\mathbb{E}}
 \newcommand{\KL}{D_{\mathrm{KL}}}
 \newcommand{\clip}{\operatorname{clip}}
 \newcommand{\R}{\mathbb{R}}
+\definecolor{win}{HTML}{C6EFD4}
 \definecolor{sea}{HTML}{007568}
 \definecolor{rust}{HTML}{AC441C}
 \definecolor{ink}{HTML}{344F78}
@@ -237,17 +239,17 @@ All boxes in the registry have a common width $W$ across their coordinates. We c
 
 \begin{table}[t]
 \centering
-\caption{Number of settings out of 60 with a strictly lower median objective than PSO. Bold marks the most wins in each column. There are no exact ties with PSO at either checkpoint.}
+\caption{Number of settings out of 60 with a strictly lower median objective than PSO. Bold marks the most wins in each column. Green marks DPSO variants that beat PSO in more than half the settings.}
 \label{tab:wins}
 \small
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr}
 \toprule
 Amplitude policy & Step 100 & Step 1,000\\
 \midrule
 Fixed & \textbf{16} & 25\\
-Decay & 14 & 39\\
+Decay & 14 & \cellcolor{win}39\\
 Scaled & 9 & 20\\
-Scaled + decay & 12 & \textbf{41}\\
+Scaled + decay & 12 & \cellcolor{win}\textbf{41}\\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -270,18 +272,18 @@ We repeat the comparison on all 60 settings with 30 fresh runs per setting. Full
 
 \begin{table}[t]
 \centering
-\caption{Comparison of medians on the second set of runs. Wins favor the first method. Bold marks the larger of the win and loss counts. D denotes scaled DPSO with decay, P denotes PSO and $+$ denotes local refinement.}
+\caption{Comparison of medians on the second set of runs. Wins favor the first method. Bold marks the larger count between wins and losses. Green marks a winning DPSO variant. D denotes scaled DPSO with decay, P denotes PSO and $+$ denotes local refinement.}
 \label{tab:refinement}
 \small
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr}
 \toprule
 Comparison & Wins & Ties & Losses \\
 \midrule
-D vs. P & \textbf{41} & 0 & 19 \\
-D+ vs. D & \textbf{44} & 0 & 16 \\
+D vs. P & \cellcolor{win}\textbf{41} & 0 & 19 \\
+D+ vs. D & \cellcolor{win}\textbf{44} & 0 & 16 \\
 P+ vs. P & \textbf{50} & 7 & 3 \\
-D+ vs. P & \textbf{53} & 5 & 2 \\
-D+ vs. P+ & \textbf{43} & 10 & 7 \\
+D+ vs. P & \cellcolor{win}\textbf{53} & 5 & 2 \\
+D+ vs. P+ & \cellcolor{win}\textbf{43} & 10 & 7 \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -299,23 +301,56 @@ To separate the effects of swarm dynamics from the evaluation budget, we compare
 
 \begin{table}[t]
 \centering
-\caption{Wins, ties and losses against each baseline across 60 settings. D denotes scaled DPSO with decay and D+ includes local refinement. Bold marks the larger of wins and losses per cell.}
+\caption{Wins, ties and losses against each baseline across 60 settings. D denotes scaled DPSO with decay and D+ includes local refinement. Bold marks the larger of wins and losses per cell. Green indicates more DPSO wins than losses.}
 \label{tab:baselines}
 \small
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr}
 \toprule
 Baseline & D & D+ \\
 \midrule
-Uniform search & \textbf{60}/0/0 & \textbf{60}/0/0 \\
-DE & 26/0/\textbf{34} & \textbf{40}/4/16 \\
-CMA-ES & 21/0/\textbf{39} & \textbf{32}/6/22 \\
+Uniform search & \cellcolor{win}\textbf{60}/0/0 & \cellcolor{win}\textbf{60}/0/0 \\
+DE & 26/0/\textbf{34} & \cellcolor{win}\textbf{40}/4/16 \\
+CMA-ES & 21/0/\textbf{39} & \cellcolor{win}\textbf{32}/6/22 \\
 \bottomrule
 \end{tabular*}
 \end{table}
 
 Table~\ref{tab:baselines} isolates how the choice of baseline affects the conclusion. Without local refinement, DPSO wins fewer than half the settings against DE and CMA-ES. Refinement raises the win counts to 40 and 32, respectively. Using the tolerance from Section~\ref{sec:refinement}, refined DPSO records 35/10/15 against DE and 23/18/19 against CMA-ES. The latter comparison is sensitive to small differences. At $d=50$, CMA-ES wins 10 settings against refined DPSO, ties one and loses nine.
 
-A head-to-head win can also differ from the best result across all seven methods. Refined DPSO and CMA-ES each attain the lowest median in 26 settings including ties. Refined DPSO is the sole winner in 14 settings and CMA-ES in 20. For example, at $d=30$ CMA-ES wins on Rastrigin, DE wins on Pinter and refined DPSO wins on Whitley (Appendix~\ref{app:full}).
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.187cm,y=0.49cm,font=\footnotesize]
+\fill[sea] (0,7.05) rectangle (1.35,7.53);
+\node[right] at (1.5,7.29) {Sole best};
+\fill[ink!22] (13,7.05) rectangle (14.35,7.53);
+\node[right] at (14.5,7.29) {Tied for best};
+\node[font=\footnotesize\bfseries] at (29,7.29) {Total};
+\foreach \tick in {0,5,10,15,20,25}{
+  \draw[black!15] (\tick,-0.5) -- (\tick,6.5);
+  \node[below,text=black!70] at (\tick,-0.5) {\tick};
+}
+\foreach \method/\sole/\shared/\row in {
+  Refined DPSO/14/12/6, CMA-ES/20/6/5, Refined PSO/4/10/4,
+  DE/5/4/3, DPSO/5/0/2, PSO/0/5/1, Uniform/0/0/0}{
+  \pgfmathtruncatemacro{\total}{\sole+\shared}
+  \node[left] at (0,\row) {\method};
+  \ifnum\sole>0
+    \fill[sea] (0,\row-0.35) rectangle (\sole,\row+0.35);
+    \node[white] at (\sole/2,\row) {\sole};
+  \fi
+  \ifnum\shared>0
+    \fill[ink!22] (\sole,\row-0.35) rectangle (\total,\row+0.35);
+    \node at (\sole+\shared/2,\row) {\shared};
+  \fi
+  \node[font=\footnotesize\bfseries] at (29,\row) {\total};
+}
+\node at (13,-1.7) {Settings with the lowest median};
+\end{tikzpicture}
+\caption{Best median objective among seven methods across 60 settings. Each tied method receives credit. DPSO uses scaled repulsion with decay.}
+\label{fig:best}
+\end{figure}
+
+Figure~\ref{fig:best} separates outright wins from ties. Refined DPSO and CMA-ES each attain the lowest median in 26 settings. Refined DPSO is the sole winner in 14 settings and CMA-ES in 20. For example, at $d=30$ CMA-ES wins on Rastrigin, DE wins on Pinter and refined DPSO wins on Whitley (Appendix~\ref{app:full}).
 
 \section{Limitations and Conclusion}
 
@@ -390,69 +425,69 @@ Use the positive logarithmic recombination weights and learning rates of \citet[
 \section{Full Numerical Results}\label{app:full}
 \subsection{10 Dimensions}
 \begin{table}[H]
-\caption{Median objective after 1,000 updates with seed 42 in $d=10$. Bold marks the lowest unrounded median. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
+\caption{Median objective after 1,000 updates with seed 42 in $d=10$. Bold marks the lowest unrounded median, with green for an outright DPSO win. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
 \centering
 \footnotesize
 \renewcommand{\arraystretch}{1.1}
 \setlength{\tabcolsep}{3pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr}
 \toprule
 Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
 \midrule
-Rastrigin & $[-5.12,5.12]$ & 7.46 & 4.15 & \textbf{0.995} & 4.49 & 1.99 & 27/0/3 \\
+Rastrigin & $[-5.12,5.12]$ & 7.46 & 4.15 & \cellcolor{win}\textbf{0.995} & 4.49 & 1.99 & 27/0/3 \\
 Ackley & $[-32.768,32.768]$ & \textbf{0} & 0.17 & 0.000189 & 1.89 & 0.00123 & 0/0/30 \\
 Griewank & $[-600,600]$ & \textbf{0.0652} & 0.0806 & 0.0701 & 0.907 & 0.0668 & 14/0/16 \\
-Schwefel & $[-500,500]$ & $1.04\!\times\!10^{3}$ & 987 & 977 & 603 & \textbf{533} & 28/0/2 \\
+Schwefel & $[-500,500]$ & $1.04\!\times\!10^{3}$ & 987 & 977 & 603 & \cellcolor{win}\textbf{533} & 28/0/2 \\
 Levy & $[-10,10]$ & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & 0.0043 & $7.45\!\times\!10^{-9}$ & 0.0184 & $2.92\!\times\!10^{-8}$ & 0/0/30 \\
 Bohachevsky & $[-100,100]$ & \textbf{0} & 0.31 & $7.71\!\times\!10^{-7}$ & 17.8 & 0.000349 & 3/0/27 \\
 Salomon & $[-100,100]$ & \textbf{0.0999} & 0.0999 & 0.0999 & 0.4 & 0.0999 & 12/0/18 \\
 Alpine1 & $[-10,10]$ & \textbf{\boldmath$9.69\!\times\!10^{-16}$} & 0.0146 & $4.4\!\times\!10^{-5}$ & 0.0452 & $8.13\!\times\!10^{-5}$ & 0/0/30 \\
-XinSheYang2 & $[-2\pi,2\pi]$ & 0.000637 & 0.000587 & \textbf{0.000566} & 0.000596 & 0.000566 & 12/0/18 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & 0.000637 & 0.000587 & \cellcolor{win}\textbf{0.000566} & 0.000596 & 0.000566 & 12/0/18 \\
 Qing & $[-500,500]$ & \textbf{\boldmath$4.65\!\times\!10^{-30}$} & 0.097 & $4.26\!\times\!10^{-7}$ & $2.59\!\times\!10^{3}$ & 0.00622 & 0/0/30 \\
-Pathological & $[-100,100]$ & 1.51 & 1.55 & \textbf{1.5} & 1.99 & 1.53 & 14/0/16 \\
-SchafferF6 & $[-100,100]$ & 0.506 & 0.238 & 0.432 & 0.863 & \textbf{0.209} & 18/0/12 \\
-Wavy & $[-\pi,\pi]$ & 0.137 & 0.068 & \textbf{\boldmath$2.67\!\times\!10^{-7}$} & 0.0351 & 0.0178 & 27/0/3 \\
+Pathological & $[-100,100]$ & 1.51 & 1.55 & \cellcolor{win}\textbf{1.5} & 1.99 & 1.53 & 14/0/16 \\
+SchafferF6 & $[-100,100]$ & 0.506 & 0.238 & 0.432 & 0.863 & \cellcolor{win}\textbf{0.209} & 18/0/12 \\
+Wavy & $[-\pi,\pi]$ & 0.137 & 0.068 & \cellcolor{win}\textbf{\boldmath$2.67\!\times\!10^{-7}$} & 0.0351 & 0.0178 & 27/0/3 \\
 Weierstrass & $[-0.5,0.5]$ & \textbf{0} & 4.17 & 0.0772 & 1.06 & 0.0187 & 6/0/24 \\
 Pinter & $[-10,10]$ & \textbf{\boldmath$1.55\!\times\!10^{-46}$} & 1.94 & $8.41\!\times\!10^{-6}$ & 6.65 & $1.8\!\times\!10^{-5}$ & 8/0/22 \\
-StretchedV & $[-10,10]$ & 1.1 & 1.28 & \textbf{0.967} & 1.42 & 1.01 & 17/0/13 \\
-HappyCat & $[-2,2]$ & 0.203 & 0.201 & \textbf{0.176} & 0.208 & 0.193 & 21/0/9 \\
-HGBat & $[-2,2]$ & 0.292 & 0.199 & \textbf{0.18} & 0.183 & 0.204 & 22/0/8 \\
-Whitley & $[-10.24,10.24]$ & 31.8 & 49 & 14 & 65.2 & \textbf{13} & 21/0/9 \\
+StretchedV & $[-10,10]$ & 1.1 & 1.28 & \cellcolor{win}\textbf{0.967} & 1.42 & 1.01 & 17/0/13 \\
+HappyCat & $[-2,2]$ & 0.203 & 0.201 & \cellcolor{win}\textbf{0.176} & 0.208 & 0.193 & 21/0/9 \\
+HGBat & $[-2,2]$ & 0.292 & 0.199 & \cellcolor{win}\textbf{0.18} & 0.183 & 0.204 & 22/0/8 \\
+Whitley & $[-10.24,10.24]$ & 31.8 & 49 & 14 & 65.2 & \cellcolor{win}\textbf{13} & 21/0/9 \\
 CosineMixture & $[-1,1]$ & \textbf{\boldmath$2.33\!\times\!10^{-52}$} & 0.116 & $2.93\!\times\!10^{-7}$ & 0.00582 & $9.83\!\times\!10^{-9}$ & 5/0/25 \\
 \bottomrule
 \end{tabular*}
 
 \end{table}
 \begin{table}[H]
-\caption{Median objective over 30 runs in $d=10$, using seed 43 and 40,040 calls per run. Random denotes uniform search, D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding.}
+\caption{Median over 30 runs in $d=10$, using seed 43 and 40,040 calls per run. D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding. Green marks outright DPSO wins.}
 \centering
 \footnotesize
 \renewcommand{\arraystretch}{1.15}
 \setlength{\tabcolsep}{2pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr}
 \toprule
 Function & Random & DE & CMA-ES & PSO & D & PSO+ & D+ \\
 \midrule
-Rastrigin & 62.4 & 2.84 & 3.98 & 6.96 & 1.99 & 6.96 & \textbf{1.99} \\
+Rastrigin & 62.4 & 2.84 & 3.98 & 6.96 & 1.99 & 6.96 & \cellcolor{win}\textbf{1.99} \\
 Ackley & 15.7 & \textbf{0} & $3.55\!\times\!10^{-15}$ & \textbf{0} & 0.00121 & \textbf{0} & \textbf{0} \\
 Griewank & 31.6 & 0.0209 & \textbf{0} & 0.064 & 0.0836 & 0.0541 & 0.0627 \\
 Schwefel & $1.71\!\times\!10^{3}$ & \textbf{0.000127} & 730 & $1.03\!\times\!10^{3}$ & 592 & $1.03\!\times\!10^{3}$ & 593 \\
 Levy & 8.06 & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & $3.66\!\times\!10^{-8}$ & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & \textbf{\boldmath$1.5\!\times\!10^{-32}$} \\
 Bohachevsky & $9.15\!\times\!10^{3}$ & \textbf{0} & \textbf{0} & \textbf{0} & 0.000373 & \textbf{0} & \textbf{0} \\
-Salomon & 6.67 & 0.0999 & 0.19 & 0.15 & 0.0999 & 0.15 & \textbf{0.0999} \\
+Salomon & 6.67 & 0.0999 & 0.19 & 0.15 & 0.0999 & 0.15 & \cellcolor{win}\textbf{0.0999} \\
 Alpine1 & 6.34 & $8.06\!\times\!10^{-17}$ & \textbf{\boldmath$6.25\!\times\!10^{-18}$} & $8.47\!\times\!10^{-16}$ & $8.8\!\times\!10^{-5}$ & $8.47\!\times\!10^{-16}$ & $5.04\!\times\!10^{-16}$ \\
 XinSheYang2 & 0.00451 & 0.000662 & \textbf{0.000566} & 0.00073 & 0.000602 & 0.000715 & 0.000602 \\
 Qing & $1.66\!\times\!10^{9}$ & $5.77\!\times\!10^{-30}$ & $4.79\!\times\!10^{-30}$ & \textbf{\boldmath$4.65\!\times\!10^{-30}$} & 0.00676 & \textbf{\boldmath$4.65\!\times\!10^{-30}$} & \textbf{\boldmath$4.65\!\times\!10^{-30}$} \\
 Pathological & 3.13 & 2.37 & 2 & 1.51 & 1.55 & \textbf{1.5} & 1.51 \\
-SchafferF6 & 3.19 & 1.55 & 1.58 & 0.42 & 0.143 & 0.101 & \textbf{0.0874} \\
-Wavy & 0.494 & 0.12 & 0.239 & 0.136 & \textbf{0.0178} & 0.136 & 0.0355 \\
+SchafferF6 & 3.19 & 1.55 & 1.58 & 0.42 & 0.143 & 0.101 & \cellcolor{win}\textbf{0.0874} \\
+Wavy & 0.494 & 0.12 & 0.239 & 0.136 & \cellcolor{win}\textbf{0.0178} & 0.136 & 0.0355 \\
 Weierstrass & 9.49 & \textbf{0} & \textbf{0} & \textbf{0} & 0.0182 & \textbf{0} & \textbf{0} \\
-Pinter & 667 & $1.21\!\times\!10^{-39}$ & $3.55\!\times\!10^{-53}$ & $8.9\!\times\!10^{-46}$ & $1.98\!\times\!10^{-5}$ & $3.54\!\times\!10^{-58}$ & \textbf{\boldmath$2.58\!\times\!10^{-58}$} \\
+Pinter & 667 & $1.21\!\times\!10^{-39}$ & $3.55\!\times\!10^{-53}$ & $8.9\!\times\!10^{-46}$ & $1.98\!\times\!10^{-5}$ & $3.54\!\times\!10^{-58}$ & \cellcolor{win}\textbf{\boldmath$2.58\!\times\!10^{-58}$} \\
 StretchedV & 3.47 & 1.6 & \textbf{0.0359} & 1.08 & 1.03 & 0.938 & 0.776 \\
 HappyCat & 0.548 & 0.15 & \textbf{0.025} & 0.203 & 0.176 & 0.195 & 0.154 \\
 HGBat & 0.716 & \textbf{0.209} & 0.487 & 0.285 & 0.218 & 0.283 & 0.242 \\
 Whitley & $9.38\!\times\!10^{5}$ & 42.6 & 41.7 & 26.2 & 21 & \textbf{6.52} & 8.21 \\
-CosineMixture & 1.17 & $3.58\!\times\!10^{-45}$ & $1.61\!\times\!10^{-57}$ & $1.23\!\times\!10^{-52}$ & $8.46\!\times\!10^{-9}$ & $3.92\!\times\!10^{-62}$ & \textbf{\boldmath$3.68\!\times\!10^{-62}$} \\
+CosineMixture & 1.17 & $3.58\!\times\!10^{-45}$ & $1.61\!\times\!10^{-57}$ & $1.23\!\times\!10^{-52}$ & $8.46\!\times\!10^{-9}$ & $3.92\!\times\!10^{-62}$ & \cellcolor{win}\textbf{\boldmath$3.68\!\times\!10^{-62}$} \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -460,46 +495,46 @@ CosineMixture & 1.17 & $3.58\!\times\!10^{-45}$ & $1.61\!\times\!10^{-57}$ & $1.
 \clearpage
 \subsection{30 Dimensions}
 \begin{table}[H]
-\caption{Median objective after 1,000 updates with seed 42 in $d=30$. Bold marks the lowest unrounded median. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
+\caption{Median objective after 1,000 updates with seed 42 in $d=30$. Bold marks the lowest unrounded median, with green for an outright DPSO win. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
 \centering
 \footnotesize
 \renewcommand{\arraystretch}{1.1}
 \setlength{\tabcolsep}{3pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr}
 \toprule
 Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
 \midrule
-Rastrigin & $[-5.12,5.12]$ & 55.2 & 50.6 & \textbf{37.8} & 50.8 & 39.3 & 22/0/8 \\
-Ackley & $[-32.768,32.768]$ & 1.42 & 0.457 & \textbf{0.00152} & 3.16 & 0.00998 & 26/0/4 \\
-Griewank & $[-600,600]$ & 0.0135 & 0.0203 & 0.0172 & 1.48 & \textbf{0.0102} & 15/0/15 \\
-Schwefel & $[-500,500]$ & $4.9\!\times\!10^{3}$ & $4.99\!\times\!10^{3}$ & $4.95\!\times\!10^{3}$ & \textbf{\boldmath$2.46\!\times\!10^{3}$} & $3.22\!\times\!10^{3}$ & 30/0/0 \\
-Levy & $[-10,10]$ & 4.08 & 1.82 & 3.46 & \textbf{0.381} & 2.4 & 17/0/13 \\
-Bohachevsky & $[-100,100]$ & 4.2 & 3.24 & \textbf{0.000212} & 159 & 0.1 & 29/0/1 \\
-Salomon & $[-100,100]$ & 0.5 & \textbf{0.303} & 0.4 & 1.11 & 0.35 & 25/0/5 \\
+Rastrigin & $[-5.12,5.12]$ & 55.2 & 50.6 & \cellcolor{win}\textbf{37.8} & 50.8 & 39.3 & 22/0/8 \\
+Ackley & $[-32.768,32.768]$ & 1.42 & 0.457 & \cellcolor{win}\textbf{0.00152} & 3.16 & 0.00998 & 26/0/4 \\
+Griewank & $[-600,600]$ & 0.0135 & 0.0203 & 0.0172 & 1.48 & \cellcolor{win}\textbf{0.0102} & 15/0/15 \\
+Schwefel & $[-500,500]$ & $4.9\!\times\!10^{3}$ & $4.99\!\times\!10^{3}$ & $4.95\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$2.46\!\times\!10^{3}$} & $3.22\!\times\!10^{3}$ & 30/0/0 \\
+Levy & $[-10,10]$ & 4.08 & 1.82 & 3.46 & \cellcolor{win}\textbf{0.381} & 2.4 & 17/0/13 \\
+Bohachevsky & $[-100,100]$ & 4.2 & 3.24 & \cellcolor{win}\textbf{0.000212} & 159 & 0.1 & 29/0/1 \\
+Salomon & $[-100,100]$ & 0.5 & \cellcolor{win}\textbf{0.303} & 0.4 & 1.11 & 0.35 & 25/0/5 \\
 Alpine1 & $[-10,10]$ & \textbf{\boldmath$3.1\!\times\!10^{-7}$} & 0.293 & 0.000751 & 0.952 & 0.00174 & 1/0/29 \\
 XinSheYang2 & $[-2\pi,2\pi]$ & \textbf{\boldmath$6.56\!\times\!10^{-12}$} & $9.37\!\times\!10^{-12}$ & $7.15\!\times\!10^{-12}$ & $1.06\!\times\!10^{-11}$ & $6.91\!\times\!10^{-12}$ & 13/0/17 \\
 Qing & $[-500,500]$ & \textbf{\boldmath$9.3\!\times\!10^{-13}$} & 2.98 & 0.000139 & $2.33\!\times\!10^{5}$ & 3.12 & 0/0/30 \\
-Pathological & $[-100,100]$ & 8.77 & \textbf{8.38} & 9.02 & 10.1 & 9.12 & 13/0/17 \\
-SchafferF6 & $[-100,100]$ & 8.14 & 7.59 & 7.94 & 7.95 & \textbf{6.83} & 23/0/7 \\
-Wavy & $[-\pi,\pi]$ & 0.285 & 0.27 & 0.199 & 0.225 & \textbf{0.178} & 30/0/0 \\
-Weierstrass & $[-0.5,0.5]$ & 5.74 & 17 & 0.85 & 4.62 & \textbf{0.205} & 30/0/0 \\
-Pinter & $[-10,10]$ & $1.43\!\times\!10^{3}$ & 787 & 876 & \textbf{467} & 858 & 20/0/10 \\
-StretchedV & $[-10,10]$ & 5.68 & 6.53 & \textbf{5.24} & 7.68 & 5.5 & 21/0/9 \\
-HappyCat & $[-2,2]$ & 0.677 & 0.695 & 0.654 & 0.691 & \textbf{0.644} & 14/0/16 \\
-HGBat & $[-2,2]$ & 0.369 & 0.373 & \textbf{0.342} & 0.348 & 0.357 & 14/0/16 \\
-Whitley & $[-10.24,10.24]$ & 423 & 633 & \textbf{278} & 787 & 375 & 22/0/8 \\
-CosineMixture & $[-1,1]$ & 0.665 & 0.789 & $4.76\!\times\!10^{-5}$ & 0.0737 & \textbf{\boldmath$2.91\!\times\!10^{-6}$} & 30/0/0 \\
+Pathological & $[-100,100]$ & 8.77 & \cellcolor{win}\textbf{8.38} & 9.02 & 10.1 & 9.12 & 13/0/17 \\
+SchafferF6 & $[-100,100]$ & 8.14 & 7.59 & 7.94 & 7.95 & \cellcolor{win}\textbf{6.83} & 23/0/7 \\
+Wavy & $[-\pi,\pi]$ & 0.285 & 0.27 & 0.199 & 0.225 & \cellcolor{win}\textbf{0.178} & 30/0/0 \\
+Weierstrass & $[-0.5,0.5]$ & 5.74 & 17 & 0.85 & 4.62 & \cellcolor{win}\textbf{0.205} & 30/0/0 \\
+Pinter & $[-10,10]$ & $1.43\!\times\!10^{3}$ & 787 & 876 & \cellcolor{win}\textbf{467} & 858 & 20/0/10 \\
+StretchedV & $[-10,10]$ & 5.68 & 6.53 & \cellcolor{win}\textbf{5.24} & 7.68 & 5.5 & 21/0/9 \\
+HappyCat & $[-2,2]$ & 0.677 & 0.695 & 0.654 & 0.691 & \cellcolor{win}\textbf{0.644} & 14/0/16 \\
+HGBat & $[-2,2]$ & 0.369 & 0.373 & \cellcolor{win}\textbf{0.342} & 0.348 & 0.357 & 14/0/16 \\
+Whitley & $[-10.24,10.24]$ & 423 & 633 & \cellcolor{win}\textbf{278} & 787 & 375 & 22/0/8 \\
+CosineMixture & $[-1,1]$ & 0.665 & 0.789 & $4.76\!\times\!10^{-5}$ & 0.0737 & \cellcolor{win}\textbf{\boldmath$2.91\!\times\!10^{-6}$} & 30/0/0 \\
 \bottomrule
 \end{tabular*}
 
 \end{table}
 \begin{table}[H]
-\caption{Median objective over 30 runs in $d=30$, using seed 43 and 40,040 calls per run. Random denotes uniform search, D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding.}
+\caption{Median over 30 runs in $d=30$, using seed 43 and 40,040 calls per run. D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding. Green marks outright DPSO wins.}
 \centering
 \footnotesize
 \renewcommand{\arraystretch}{1.15}
 \setlength{\tabcolsep}{2pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr}
 \toprule
 Function & Random & DE & CMA-ES & PSO & D & PSO+ & D+ \\
 \midrule
@@ -509,20 +544,20 @@ Griewank & 366 & $7.15\!\times\!10^{-11}$ & \textbf{0} & 0.00986 & 0.0128 & 0.00
 Schwefel & $8.26\!\times\!10^{3}$ & \textbf{480} & $3.82\!\times\!10^{3}$ & $4.45\!\times\!10^{3}$ & $3.04\!\times\!10^{3}$ & $4.41\!\times\!10^{3}$ & $3.32\!\times\!10^{3}$ \\
 Levy & 107 & 0.0895 & \textbf{\boldmath$5.11\!\times\!10^{-28}$} & 3.5 & 0.681 & 3.41 & 1.73 \\
 Bohachevsky & $1.16\!\times\!10^{5}$ & 1.05 & \textbf{0} & 4.61 & 0.123 & \textbf{0} & \textbf{0} \\
-Salomon & 20.5 & 0.3 & 0.4 & 0.5 & 0.4 & 0.4 & \textbf{0.3} \\
-Alpine1 & 42.2 & $1.93\!\times\!10^{-6}$ & $1.77\!\times\!10^{-14}$ & $4.75\!\times\!10^{-7}$ & 0.00155 & $7.15\!\times\!10^{-15}$ & \textbf{\boldmath$5.42\!\times\!10^{-15}$} \\
+Salomon & 20.5 & 0.3 & 0.4 & 0.5 & 0.4 & 0.4 & \cellcolor{win}\textbf{0.3} \\
+Alpine1 & 42.2 & $1.93\!\times\!10^{-6}$ & $1.77\!\times\!10^{-14}$ & $4.75\!\times\!10^{-7}$ & 0.00155 & $7.15\!\times\!10^{-15}$ & \cellcolor{win}\textbf{\boldmath$5.42\!\times\!10^{-15}$} \\
 XinSheYang2 & $2.25\!\times\!10^{-6}$ & $1.01\!\times\!10^{-7}$ & \textbf{\boldmath$3.75\!\times\!10^{-12}$} & $6.2\!\times\!10^{-12}$ & $6.45\!\times\!10^{-12}$ & $6.08\!\times\!10^{-12}$ & $6.19\!\times\!10^{-12}$ \\
 Qing & $7.89\!\times\!10^{10}$ & 0.00197 & $1.61\!\times\!10^{-22}$ & $8.01\!\times\!10^{-13}$ & 1.95 & \textbf{\boldmath$1.09\!\times\!10^{-28}$} & \textbf{\boldmath$1.09\!\times\!10^{-28}$} \\
-Pathological & 12.4 & 12.1 & 11.3 & 9.32 & 9.08 & 8.77 & \textbf{8.59} \\
-SchafferF6 & 12.7 & 11.6 & 10.7 & 8.37 & \textbf{6.83} & 7.96 & 7.07 \\
-Wavy & 0.704 & 0.605 & 0.411 & 0.331 & \textbf{0.174} & 0.331 & 0.208 \\
+Pathological & 12.4 & 12.1 & 11.3 & 9.32 & 9.08 & 8.77 & \cellcolor{win}\textbf{8.59} \\
+SchafferF6 & 12.7 & 11.6 & 10.7 & 8.37 & \cellcolor{win}\textbf{6.83} & 7.96 & 7.07 \\
+Wavy & 0.704 & 0.605 & 0.411 & 0.331 & \cellcolor{win}\textbf{0.174} & 0.331 & 0.208 \\
 Weierstrass & 41.6 & 0.000659 & \textbf{0} & 4.46 & 0.226 & 3.04 & \textbf{0} \\
 Pinter & $1.1\!\times\!10^{4}$ & \textbf{0.0236} & 256 & $1.47\!\times\!10^{3}$ & 479 & $1.4\!\times\!10^{3}$ & 814 \\
 StretchedV & 23.7 & 10.9 & \textbf{0.31} & 5.44 & 5.16 & 5.3 & 5.11 \\
 HappyCat & 0.9 & 0.4 & \textbf{0.0918} & 0.694 & 0.699 & 0.692 & 0.657 \\
-HGBat & 15.6 & 0.384 & 0.463 & 0.375 & 0.387 & 0.375 & \textbf{0.371} \\
-Whitley & $1.97\!\times\!10^{9}$ & 610 & 438 & 482 & 386 & 356 & \textbf{272} \\
-CosineMixture & 6.8 & $7.32\!\times\!10^{-15}$ & $9.64\!\times\!10^{-30}$ & 0.591 & $2.73\!\times\!10^{-6}$ & 0.591 & \textbf{\boldmath$1.54\!\times\!10^{-61}$} \\
+HGBat & 15.6 & 0.384 & 0.463 & 0.375 & 0.387 & 0.375 & \cellcolor{win}\textbf{0.371} \\
+Whitley & $1.97\!\times\!10^{9}$ & 610 & 438 & 482 & 386 & 356 & \cellcolor{win}\textbf{272} \\
+CosineMixture & 6.8 & $7.32\!\times\!10^{-15}$ & $9.64\!\times\!10^{-30}$ & 0.591 & $2.73\!\times\!10^{-6}$ & 0.591 & \cellcolor{win}\textbf{\boldmath$1.54\!\times\!10^{-61}$} \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -530,46 +565,46 @@ CosineMixture & 6.8 & $7.32\!\times\!10^{-15}$ & $9.64\!\times\!10^{-30}$ & 0.59
 \clearpage
 \subsection{50 Dimensions}
 \begin{table}[H]
-\caption{Median objective after 1,000 updates with seed 42 in $d=50$. Bold marks the lowest unrounded median. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
+\caption{Median objective after 1,000 updates with seed 42 in $d=50$. Bold marks the lowest unrounded median, with green for an outright DPSO win. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
 \centering
 \footnotesize
 \renewcommand{\arraystretch}{1.1}
 \setlength{\tabcolsep}{3pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr}
 \toprule
 Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
 \midrule
-Rastrigin & $[-5.12,5.12]$ & 125 & 141 & \textbf{95.9} & 130 & 102 & 26/0/4 \\
-Ackley & $[-32.768,32.768]$ & 3.35 & 0.7 & 1.32 & 3.7 & \textbf{0.0404} & 30/0/0 \\
-Griewank & $[-600,600]$ & 0.0479 & 0.0375 & \textbf{0.00372} & 2.33 & 0.0389 & 14/0/16 \\
-Schwefel & $[-500,500]$ & $8.48\!\times\!10^{3}$ & $8.64\!\times\!10^{3}$ & $8.65\!\times\!10^{3}$ & \textbf{\boldmath$5.87\!\times\!10^{3}$} & $6.58\!\times\!10^{3}$ & 30/0/0 \\
-Levy & $[-10,10]$ & 15.8 & 10.6 & 12.7 & \textbf{10.2} & 10.3 & 23/0/7 \\
-Bohachevsky & $[-100,100]$ & 11.5 & 9.78 & \textbf{2.11} & 441 & 6.17 & 27/0/3 \\
-Salomon & $[-100,100]$ & 0.9 & 0.8 & 0.95 & 1.92 & \textbf{0.8} & 22/0/8 \\
-Alpine1 & $[-10,10]$ & 0.0251 & 0.951 & \textbf{0.00503} & 2.8 & 0.0112 & 21/0/9 \\
-XinSheYang2 & $[-2\pi,2\pi]$ & $2.32\!\times\!10^{-20}$ & $6.59\!\times\!10^{-20}$ & \textbf{\boldmath$2.3\!\times\!10^{-20}$} & $9.36\!\times\!10^{-20}$ & $2.33\!\times\!10^{-20}$ & 11/0/19 \\
-Qing & $[-500,500]$ & 0.0818 & 21 & \textbf{0.0176} & $1.59\!\times\!10^{6}$ & 89.9 & 0/0/30 \\
+Rastrigin & $[-5.12,5.12]$ & 125 & 141 & \cellcolor{win}\textbf{95.9} & 130 & 102 & 26/0/4 \\
+Ackley & $[-32.768,32.768]$ & 3.35 & 0.7 & 1.32 & 3.7 & \cellcolor{win}\textbf{0.0404} & 30/0/0 \\
+Griewank & $[-600,600]$ & 0.0479 & 0.0375 & \cellcolor{win}\textbf{0.00372} & 2.33 & 0.0389 & 14/0/16 \\
+Schwefel & $[-500,500]$ & $8.48\!\times\!10^{3}$ & $8.64\!\times\!10^{3}$ & $8.65\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$5.87\!\times\!10^{3}$} & $6.58\!\times\!10^{3}$ & 30/0/0 \\
+Levy & $[-10,10]$ & 15.8 & 10.6 & 12.7 & \cellcolor{win}\textbf{10.2} & 10.3 & 23/0/7 \\
+Bohachevsky & $[-100,100]$ & 11.5 & 9.78 & \cellcolor{win}\textbf{2.11} & 441 & 6.17 & 27/0/3 \\
+Salomon & $[-100,100]$ & 0.9 & 0.8 & 0.95 & 1.92 & \cellcolor{win}\textbf{0.8} & 22/0/8 \\
+Alpine1 & $[-10,10]$ & 0.0251 & 0.951 & \cellcolor{win}\textbf{0.00503} & 2.8 & 0.0112 & 21/0/9 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & $2.32\!\times\!10^{-20}$ & $6.59\!\times\!10^{-20}$ & \cellcolor{win}\textbf{\boldmath$2.3\!\times\!10^{-20}$} & $9.36\!\times\!10^{-20}$ & $2.33\!\times\!10^{-20}$ & 11/0/19 \\
+Qing & $[-500,500]$ & 0.0818 & 21 & \cellcolor{win}\textbf{0.0176} & $1.59\!\times\!10^{6}$ & 89.9 & 0/0/30 \\
 Pathological & $[-100,100]$ & \textbf{17.5} & 17.8 & 17.8 & 19 & 18.2 & 11/0/19 \\
-SchafferF6 & $[-100,100]$ & 16.6 & 15.9 & 16.5 & 16.7 & \textbf{15.7} & 20/0/10 \\
-Wavy & $[-\pi,\pi]$ & 0.364 & 0.359 & \textbf{0.259} & 0.309 & 0.263 & 30/0/0 \\
-Weierstrass & $[-0.5,0.5]$ & 14.7 & 30.5 & \textbf{2.65} & 9.59 & 5.02 & 30/0/0 \\
-Pinter & $[-10,10]$ & $6\!\times\!10^{3}$ & $4.08\!\times\!10^{3}$ & $4.6\!\times\!10^{3}$ & \textbf{\boldmath$3.55\!\times\!10^{3}$} & $3.67\!\times\!10^{3}$ & 24/0/6 \\
-StretchedV & $[-10,10]$ & 10.2 & 12.6 & 10.2 & 14.6 & \textbf{9.86} & 18/0/12 \\
+SchafferF6 & $[-100,100]$ & 16.6 & 15.9 & 16.5 & 16.7 & \cellcolor{win}\textbf{15.7} & 20/0/10 \\
+Wavy & $[-\pi,\pi]$ & 0.364 & 0.359 & \cellcolor{win}\textbf{0.259} & 0.309 & 0.263 & 30/0/0 \\
+Weierstrass & $[-0.5,0.5]$ & 14.7 & 30.5 & \cellcolor{win}\textbf{2.65} & 9.59 & 5.02 & 30/0/0 \\
+Pinter & $[-10,10]$ & $6\!\times\!10^{3}$ & $4.08\!\times\!10^{3}$ & $4.6\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$3.55\!\times\!10^{3}$} & $3.67\!\times\!10^{3}$ & 24/0/6 \\
+StretchedV & $[-10,10]$ & 10.2 & 12.6 & 10.2 & 14.6 & \cellcolor{win}\textbf{9.86} & 18/0/12 \\
 HappyCat & $[-2,2]$ & \textbf{0.839} & 0.853 & 0.858 & 0.889 & 0.869 & 11/0/19 \\
-HGBat & $[-2,2]$ & 0.791 & \textbf{0.423} & 0.424 & 0.798 & 0.716 & 18/0/12 \\
-Whitley & $[-10.24,10.24]$ & $1.39\!\times\!10^{3}$ & $2.01\!\times\!10^{3}$ & \textbf{\boldmath$1.09\!\times\!10^{3}$} & $2.46\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & 27/0/3 \\
-CosineMixture & $[-1,1]$ & 1.63 & 1.76 & \textbf{0.00142} & 0.279 & 0.443 & 30/0/0 \\
+HGBat & $[-2,2]$ & 0.791 & \cellcolor{win}\textbf{0.423} & 0.424 & 0.798 & 0.716 & 18/0/12 \\
+Whitley & $[-10.24,10.24]$ & $1.39\!\times\!10^{3}$ & $2.01\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$1.09\!\times\!10^{3}$} & $2.46\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & 27/0/3 \\
+CosineMixture & $[-1,1]$ & 1.63 & 1.76 & \cellcolor{win}\textbf{0.00142} & 0.279 & 0.443 & 30/0/0 \\
 \bottomrule
 \end{tabular*}
 
 \end{table}
 \begin{table}[H]
-\caption{Median objective over 30 runs in $d=50$, using seed 43 and 40,040 calls per run. Random denotes uniform search, D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding.}
+\caption{Median over 30 runs in $d=50$, using seed 43 and 40,040 calls per run. D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding. Green marks outright DPSO wins.}
 \centering
 \footnotesize
 \renewcommand{\arraystretch}{1.15}
 \setlength{\tabcolsep}{2pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr}
 \toprule
 Function & Random & DE & CMA-ES & PSO & D & PSO+ & D+ \\
 \midrule
@@ -583,15 +618,15 @@ Salomon & 30.2 & 1 & \textbf{0.601} & 0.9 & 0.8 & 0.9 & 0.8 \\
 Alpine1 & 86.3 & 0.000874 & $1.94\!\times\!10^{-9}$ & 0.0171 & 0.0103 & \textbf{\boldmath$1.69\!\times\!10^{-14}$} & $1.71\!\times\!10^{-14}$ \\
 XinSheYang2 & $5.39\!\times\!10^{-9}$ & $5.45\!\times\!10^{-12}$ & \textbf{\boldmath$1.44\!\times\!10^{-20}$} & $2.28\!\times\!10^{-20}$ & $2.45\!\times\!10^{-20}$ & $2.15\!\times\!10^{-20}$ & $2.29\!\times\!10^{-20}$ \\
 Qing & $2.11\!\times\!10^{11}$ & $7.11\!\times\!10^{4}$ & $4.39\!\times\!10^{-20}$ & 0.0505 & 94 & \textbf{\boldmath$3.28\!\times\!10^{-28}$} & 0.0555 \\
-Pathological & 21.9 & 21.6 & 21 & 17.9 & 17.7 & 17.4 & \textbf{17.2} \\
-SchafferF6 & 22.3 & 21.2 & 20.4 & 16.5 & \textbf{14.7} & 16.2 & 15.6 \\
-Wavy & 0.777 & 0.667 & 0.442 & 0.356 & \textbf{0.28} & 0.356 & 0.294 \\
+Pathological & 21.9 & 21.6 & 21 & 17.9 & 17.7 & 17.4 & \cellcolor{win}\textbf{17.2} \\
+SchafferF6 & 22.3 & 21.2 & 20.4 & 16.5 & \cellcolor{win}\textbf{14.7} & 16.2 & 15.6 \\
+Wavy & 0.777 & 0.667 & 0.442 & 0.356 & \cellcolor{win}\textbf{0.28} & 0.356 & 0.294 \\
 Weierstrass & 76.3 & 1.01 & \textbf{\boldmath$1.14\!\times\!10^{-13}$} & 15.1 & 4.54 & 9.73 & 4.5 \\
 Pinter & $3.62\!\times\!10^{4}$ & 776 & \textbf{616} & $6.43\!\times\!10^{3}$ & $4.43\!\times\!10^{3}$ & $6.07\!\times\!10^{3}$ & $4.7\!\times\!10^{3}$ \\
 StretchedV & 48.4 & 23.4 & \textbf{1.03} & 10.7 & 10.1 & 10.2 & 9.93 \\
 HappyCat & 1.08 & 0.618 & \textbf{0.228} & 0.87 & 0.853 & 0.87 & 0.816 \\
-HGBat & 35.1 & 0.458 & 0.406 & 0.39 & 0.395 & 0.39 & \textbf{0.387} \\
-Whitley & $1.35\!\times\!10^{10}$ & $1.73\!\times\!10^{3}$ & $1.26\!\times\!10^{3}$ & $1.55\!\times\!10^{3}$ & $1.16\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & \textbf{830} \\
+HGBat & 35.1 & 0.458 & 0.406 & 0.39 & 0.395 & 0.39 & \cellcolor{win}\textbf{0.387} \\
+Whitley & $1.35\!\times\!10^{10}$ & $1.73\!\times\!10^{3}$ & $1.26\!\times\!10^{3}$ & $1.55\!\times\!10^{3}$ & $1.16\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & \cellcolor{win}\textbf{830} \\
 CosineMixture & 13.4 & 0.148 & \textbf{\boldmath$1.71\!\times\!10^{-27}$} & 1.63 & 0.443 & 1.63 & 0.591 \\
 \bottomrule
 \end{tabular*}
