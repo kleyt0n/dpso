@@ -7,7 +7,7 @@ import numpy as np
 from src.optimize import ADPSOConfig, DPSOConfig, adpso_run, dpso_run, pso_run
 from src.optimize._dpso import dpso_step
 from src.optimize._pso import init_swarm
-from src.utils._functions import BENCHMARKS, BenchmarkFunction
+from src.utils._functions import MULTIMODAL_BENCHMARKS as BENCHMARKS, BenchmarkFunction
 
 
 def compare(bench: BenchmarkFunction, dimension: int, seeds: jax.Array) -> np.ndarray:

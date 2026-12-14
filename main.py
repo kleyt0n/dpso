@@ -12,7 +12,7 @@ import numpy as np
 
 from src.optimize import DPSOConfig, PSOConfig, dpso_run, pso_run
 from src.utils import (
-    BENCHMARKS,
+    MULTIMODAL_BENCHMARKS as BENCHMARKS,
     generate_results_table,
     generate_timing_table,
     load_raw_results,
@@ -146,9 +146,8 @@ def generate_artifacts(results: dict[str, dict], output_dir: Path) -> None:
 
     # LaTeX tables
     console.print("[bold]Saving LaTeX tables...")
-    results_uni_tex, results_multi_tex = generate_results_table(results, DIMENSIONS)
+    _, results_multi_tex = generate_results_table(results, DIMENSIONS)
     timing_tex = generate_timing_table(results, DIMENSIONS)
-    (output_dir / "tables" / "results_unimodal.tex").write_text(results_uni_tex)
     (output_dir / "tables" / "results_multimodal.tex").write_text(results_multi_tex)
     (output_dir / "tables" / "timing.tex").write_text(timing_tex)
     console.print(f"  Saved to {output_dir / 'tables'}/")
@@ -176,7 +175,8 @@ def main() -> None:
             console.print(f"[red]Not found: {raw_dir}")
             raise SystemExit(1)
         console.print(f"[bold]Loading raw results from {raw_dir}")
-        results = load_raw_results(raw_dir)
+        names = {b.name for b in BENCHMARKS}
+        results = {k: r for k, r in load_raw_results(raw_dir).items() if r["func_name"] in names}
     else:
         results = run_experiments(output_dir)
 

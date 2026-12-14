@@ -309,3 +309,5 @@ BENCHMARKS: tuple[BenchmarkFunction, ...] = (
     BenchmarkFunction("Whitley", _whitley, -10.24, 10.24, 0.0, "multimodal"),
     BenchmarkFunction("CosineMixture", _cosine_mixture, -1.0, 1.0, 0.0, "multimodal"),
 )
+
+MULTIMODAL_BENCHMARKS = tuple(bench for bench in BENCHMARKS if bench.group == "multimodal")
