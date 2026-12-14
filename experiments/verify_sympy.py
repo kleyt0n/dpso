@@ -8,30 +8,86 @@ from pathlib import Path
 import numpy as np
 
 
+MODULE = "sympy/utilities/iterables.py"
+TEST_MODULE = "sympy/utilities/tests/test_iterables.py"
+REVISIONS = {
+    "18835": "516fa83e69caf1e68306cfc912a13f36c434d51c",
+    "20154": "bdb49c4abfb35554a3c8ce761696ffff3bb837fe",
+}
+BASELINES = {
+    "18835": [True, False, False, False, False],
+    "20154": [True, True, True, False, False],
+}
+
 RUNNER = """
+import importlib.util
 import json
 import resource
 import sys
+from importlib.machinery import SourceFileLoader
 
 resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
+source, check = json.load(sys.stdin)
+
+
+class Candidate(SourceFileLoader):
+    def find_spec(self, fullname, path, target=None):
+        if fullname == self.name:
+            return importlib.util.spec_from_file_location(fullname, self.path, loader=self)
+
+    def get_code(self, fullname):
+        return compile(source, self.path, "exec")
+
+
 sys.path.insert(0, ".")
+sys.meta_path.insert(0, Candidate("sympy.utilities.iterables", "sympy/utilities/iterables.py"))
 from sympy.utilities import iterables
 
-code, checks = json.load(sys.stdin)
-exec(code, iterables.__dict__)
-failures = []
-for check in checks:
-    try:
-        exec(check, iterables.__dict__)
-    except BaseException:
-        failures.append(True)
-    else:
-        failures.append(False)
-print(json.dumps(failures))
+try:
+    exec(check, vars(iterables).copy())
+except BaseException:
+    sys.exit(1)
 """
 
 
-def verifier(checkout: Path, environment: Path, checks: list[str]):
+def check_checkout(checkout: Path, task: str) -> None:
+    revision = REVISIONS[task]
+    try:
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout)
+        if head.decode().strip() != revision:
+            raise RuntimeError(f"Expected SymPy revision {revision} for {task}")
+        for path in (MODULE, TEST_MODULE):
+            original = subprocess.check_output(["git", "cat-file", "blob", f"{revision}:{path}"], cwd=checkout)
+            if (checkout / path).read_bytes() != original:
+                raise RuntimeError(f"Expected pristine {path} for {task}")
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise RuntimeError(f"Cannot verify SymPy checkout for {task}") from exc
+
+
+def check_baseline(task: str, mask: np.ndarray) -> None:
+    if not np.array_equal(mask, BASELINES[task]):
+        raise RuntimeError(f"Unexpected baseline failures for {task}: {mask.tolist()}")
+
+
+def run_check(command: list, checkout: Path, source: str, check: str) -> bool:
+    try:
+        result = subprocess.run(
+            command,
+            input=json.dumps([source, check]),
+            cwd=checkout,
+            env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent"},
+            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=12,
+        )
+    except subprocess.TimeoutExpired:
+        return True
+    return result.returncode != 0
+
+
+def verifier(checkout: Path, environment: Path, checks: list[str], task: str):
+    check_checkout(checkout, task)
     checkout = checkout.resolve()
     environment = environment.resolve()
     python = environment / "bin/python"
@@ -49,27 +105,13 @@ def verifier(checkout: Path, environment: Path, checks: list[str]):
     (subpath "/private/etc") (subpath "/dev") (subpath "/private/var/db"))
 """
 
-    @lru_cache(maxsize=64)
-    def verify(code: str) -> np.ndarray:
-        failed = np.ones(len(checks), dtype=bool)
-        if not code:
-            return failed
-        try:
-            result = subprocess.run(
-                ["/usr/bin/sandbox-exec", "-p", profile, python, "-IB", "-c", RUNNER],
-                input=json.dumps([code, checks]),
-                cwd=checkout,
-                env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent"},
-                text=True,
-                capture_output=True,
-                timeout=12,
-                check=True,
-            )
-            mask = np.asarray(json.loads(result.stdout))
-        except (subprocess.SubprocessError, ValueError):
-            return failed
-        return mask if mask.dtype == bool and mask.shape == failed.shape else failed
+    command = ["/usr/bin/sandbox-exec", "-p", profile, python, "-IB", "-c", RUNNER]
 
-    if verify("pass").all():
-        raise RuntimeError("SymPy verification failed on the original checkout")
+    @lru_cache(maxsize=64)
+    def verify(source: str) -> np.ndarray:
+        if not source:
+            return np.ones(len(checks), dtype=bool)
+        return np.array([run_check(command, checkout, source, check) for check in checks])
+
+    check_baseline(task, verify((checkout / MODULE).read_text()))
     return verify
