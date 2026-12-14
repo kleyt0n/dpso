@@ -14,12 +14,11 @@
 \definecolor{sea}{HTML}{007568}
 \definecolor{rust}{HTML}{AC441C}
 \definecolor{ink}{HTML}{344F78}
-\icmltitlerunning{Divergence-Guided Particle Swarm Optimization for Continuous Search and Coding Agents}
+\icmltitlerunning{Divergence-Guided Particle Swarm Optimization}
 
 \begin{document}
 \twocolumn[
-\icmltitle{Divergence-Guided Particle Swarm Optimization\texorpdfstring{\\}{ }
-for Continuous Search and Coding Agents}
+\icmltitle{Divergence-Guided Particle Swarm Optimization}
 \begin{icmlauthorlist}
 \icmlauthor{Kleyton da Costa}{puc}
 \icmlauthor{Bernardo Modenesi}{utah}
@@ -29,39 +28,32 @@ for Continuous Search and Coding Agents}
 \icmlaffiliation{puc}{Pontifical Catholic University of Rio de Janeiro, Rio de Janeiro, Brazil}
 \icmlaffiliation{utah}{University of Utah, Salt Lake City, UT, USA}
 \icmlcorrespondingauthor{Kleyton da Costa}{kleyton.vsc@gmail.com}
-\icmlkeywords{particle swarm optimization, program synthesis, multi-agent search, black-box optimization}
+\icmlkeywords{particle swarm optimization, diversity, derivative-free optimization, black-box optimization}
 \vskip 0.3in
 ]
 \printAffiliationsAndNotice{}
 
 \begin{abstract}
-When several agents copy the same promising solution, an entire population can repeat the same mistake.
-We introduce divergence-guided particle swarm optimization (DPSO), which uses similarity between personal and global records to control exploration.
-We normalize the continuous update, decay its magnitude over a finite budget, and prove invariance to changes of units and a terminal mean-square bound under a fixed attractor.
-For agents editing programs, we use agreement on failing tests to redirect proposed edits and derive when targeting produces more improving edits than random allocation.
-On 36 numerical functions in 10, 30 and 50 dimensions, scaled DPSO with decay improves on the PSO median in 41 of 63 multimodal settings and 5 of 45 nominally unimodal settings.
-In exhaustive tests of small sorting programs, directed edits improve on social copying, yet simpler mutation rules match or exceed their success rates.
+A swarm that concentrates around a promising point may miss better basins. Repelling particles from the leader can help them explore, but persistent repulsion can also limit the precision of the final solution.
+We introduce divergence-guided particle swarm optimization (DPSO), which weights repulsion by the similarity of personal and global records. We normalize the step by the search bounds and reduce it quadratically over the evaluation budget.
+We prove invariance to changes of units and bound the contribution of repulsion to terminal root mean square error in an unclipped model with a fixed attractor.
+Across 36 functions in 10, 30 and 50 dimensions, scaled DPSO with decay achieves a lower median objective than PSO in 41 of 63 multimodal settings and 5 of 45 nominally unimodal settings. In a second experiment we reserve 10,000 of 40,040 evaluations for local refinement. Refined DPSO beats standard PSO in 85 of 108 settings. Giving both methods the same refinement yields 57 DPSO wins, 16 ties and 35 losses. The advantage concentrates on multimodal functions.
 \end{abstract}
 
 \section{Introduction}
 
-Consider eight agents repairing a sorting program. Each has found a patch that fails one test. If the patches fail on different inputs, exchanging edits could help. If all eight fail on the same input, their scores obscure a shared blind spot. A useful search rule must decide both \emph{when} to diversify and \emph{what} to change. The first question depends on the evidence available to the agents. The second depends on the representation of a solution.
+Particle swarm optimization (PSO) lets particles retain their own best discoveries while learning from a common leader \citep{kennedy1995particle,shi1998modified,poli2007particle}. When the personal records cluster near the leader, the two attractive forces point toward much the same region. On a multimodal objective this can concentrate the search in a poor basin. On a smooth objective the same behavior can help the swarm refine an accurate solution.
 
-Particle swarm optimization (PSO) lets particles retain their own best discoveries while learning from a common leader \citep{kennedy1995particle,shi1998modified,poli2007particle}. We propose divergence-guided particle swarm optimization (DPSO) to diversify the search when personal records cluster around the leader. In continuous spaces, DPSO pushes a particle along its displacement from the leader, with a strength determined by the similarity of their records. A fixed step has different effects in different units, and an outward push can persist long after the swarm has found the right basin. Program search poses a further challenge. Subtracting one patch from another gives no general direction in which to edit code.
+We propose divergence-guided particle swarm optimization (DPSO) to intervene when personal records approach the leader. Each record determines the strength of a repulsive step through a Gaussian similarity weight. The current particle position determines the direction. Two choices affect how much this intervention costs in final accuracy. A fixed physical step changes its relative size with the units of the objective's inputs. A constant amplitude can also overwhelm the small velocities needed late in a run.
 
-We separate the similarity calculation from the action it triggers. For vectors, we apply a bounded perturbation in normalized coordinates and reduce it with the remaining budget. For programs, we redistribute probability from copying to alternative edits. Both use an exponential gate on a divergence between representations of stored solutions. The distinction matters at exact agreement. The continuous direction is then zero, whereas a discrete agent can still choose a different instruction.
-
-We make three contributions. First, we derive a change-of-units guarantee and a finite-horizon stability result with explicit assumptions. Second, we give a discrete rule whose effect on exact copies and one-step success can be computed separately. Third, we compare both mechanisms against controls that isolate the effects of scale, decay, independent search and mutation. Our coding experiment uses rule-based agents with an exhaustive verifier. We specify a separate protocol for testing language-model agents on repository issues.
+We address these issues by expressing the update in normalized coordinates and reducing its amplitude with the remaining budget. We show how these choices affect the trajectory under changes of units, identify an absorbing state at exact collapse and bound the terminal effect of repulsion under a fixed attractor. We then vary scale and decay independently at a common evaluation budget. A second experiment gives both swarms the same local search to measure how much of the advantage remains after refinement.
 
 \section{Related Work}
 
 \paragraph{Diversity in particle swarms.}
 Attractive and repulsive PSO switches the swarm between phases using a population diversity measure \citep{arpso}. In DPSO, each particle receives a weight determined by its personal record and the global record. Our analysis builds on the dynamical perspective of \citet{clerc2002particle}. We distinguish stability of a system with a fixed attractor from the behavior of a swarm whose records change after selection.
 
-\paragraph{Agent optimization.}
-SwarmAgentic searches over agent roles and collaboration structures \citep{swarmagentic}. AgentPSO evolves reusable reasoning skills using personal and population experience \citep{agentpso}. Our target is the program returned for one task under a fixed evaluation budget. This lets us compare agents that receive the same test feedback while varying how they use information from peers. Learning a policy that transfers across tasks would require a separate evaluation on unseen tasks.
-
-\section{Continuous DPSO}
+\section{Divergence-Guided PSO}
 \label{sec:method}
 
 Let $f$ be a deterministic, real-valued objective on a box $[\ell,u]\subset\R^d$ with strictly positive widths. Set $S=\operatorname{diag}(u-\ell)$ and write $x=\ell+Sz$ for $z\in[0,1]^d$. Minimize $F(z)=f(\ell+Sz)$. Particle $i$ has a normalized position $z_i$, velocity $v_i$, and personal record $p_i$. The best position ever observed by the population is $g$. Records store positions and their scores. Ties retain the incumbent, with the lowest particle index breaking simultaneous ties.
@@ -180,156 +172,7 @@ Equivalence of the two norms proves Eq.~\eqref{eq:bound}.
 
 The result bounds root mean square distance to the fixed point, which can be suboptimal. With constant amplitude the same argument gives an $O(\eta)$ upper bound on the forcing contribution. Neither bound implies a positive error floor. Selection, a moving leader and active clipping fall outside the auxiliary model.
 
-\section{DPSO for a Population of Coding Agents}
-\label{sec:agents}
-
-Suppose a task has $M$ visible tests and each program $x$ produces a vector $b(x)\in\{0,1\}^M$ of failures. Each agent maintains its own program $p_i$ and can inspect the shared program $g$. Minimize the number of failures. To compare the \emph{identities} of failed tests, set
-\begin{align}
- D_i &= M^{-1}\|b(p_i)-b(g)\|_2^2, \\
- K_i &= \exp(-D_i/\tau),\qquad
- \lambda_i=\gamma h_t K_i . \label{eq:prob}
-\end{align}
-Here $\tau>0$, $0\le\gamma\le1$ and $h_t\in[0,1]$. On binary records $D_i$ is the fraction of tests on which the two programs disagree. Equation~\eqref{eq:gate} applied to these records with $\beta^2=\tau/2$ gives exactly this gate. For example, if two programs each fail one of 32 tests, their gate at $\tau=0.1$ is $1$ for the same failure and $e^{-0.625}\approx0.535$ for different failures. Programs that agree on all visible tests receive identical weights.
-
-\subsection{From Velocity to an Edit Distribution}
-
-Let $Q_i$ be a baseline conditional distribution over proposals and $R_i$ a distribution over alternatives. The discrete update samples a program from
-\begin{equation}
- Q_i^+=(1-\lambda_i)Q_i+\lambda_i R_i .
- \label{eq:mix}
-\end{equation}
-This defines a search policy for discrete actions. The shared element with continuous DPSO is the divergence gate. The velocity dynamics and Theorem~\ref{thm:terminal} apply only to continuous particles.
-
-For an executable instance, represent a program by $L$ instructions from an alphabet of size $K\ge3$. Choose one slot uniformly. A fair coin selects either $p_i$ or $g$ as the base program. Under $Q_i$, copy the other record's instruction at this slot with probability $3/4$, or write a uniformly sampled instruction with probability $1/4$. Under $R_i$, write a uniformly sampled instruction distinct from both records at this slot. Neither distribution changes other slots. Every alternative therefore differs from both parents, even when the parents coincide.
-
-\begin{algorithm}[t]
-\caption{Population search for one verified program}
-\label{alg:agents}
-\begin{algorithmic}[1]
-\REQUIRE Verifier $b$, proposal rules $Q,R$, $N,T,\gamma,\tau,h$
-\STATE Initialize $N$ programs and evaluate their failure masks.
-\STATE Store personal records and the best program $g$.
-\FOR{$t=0,\ldots,T-1$}
-  \STATE Freeze $g$ and its failure mask for this round.
-  \FOR{agent $i$ in parallel}
-    \STATE Compute $\lambda_i$ from Eq.~\eqref{eq:prob}.
-    \STATE Sample $x_i$ from Eq.~\eqref{eq:mix} and run $b(x_i)$.
-    \IF{$\|b(x_i)\|_1\le\|b(p_i)\|_1$}
-      \STATE Store $x_i$ and its mask as the personal record.
-    \ENDIF
-  \ENDFOR
-  \STATE Update $g$ only on a strictly lower failure count.
-\ENDFOR
-\RETURN $g$ and its verification result
-\end{algorithmic}
-\end{algorithm}
-
-Algorithm~\ref{alg:agents} admits equal-score personal replacements to allow movement across programs that pass the same number of tests. A separate archive preserves the leader. Testing and storing a fresh program costs an evaluation even if it duplicates a previous one. For length-$L$ programs and explicit masks the work per round is $O(N(L+M+C_b))$, with $C_b$ the cost of executing a verification suite.
-
-\begin{proposition}[Copies and success]
-\label{prop:copy}
-Condition on the population before a round. Suppose $R_i(\{g\})=0$ and write $q_i=Q_i(\{g\})$. The expected reduction in exact copies of $g$ is $\sum_i\lambda_i q_i$. For a success set $A$, write $s_i=Q_i(A)$ and $a_i=R_i(A)$. With conditionally independent proposals the probability of at least one success is
-\[
- 1-\prod_{i=1}^N\big[1-s_i-\lambda_i(a_i-s_i)\big].
-\]
-\end{proposition}
-\begin{proof}
-Evaluate Eq.~\eqref{eq:mix} on $\{g\}$ and on $A$. Linearity of expectation gives the copy count. Conditional independence gives the product of failure probabilities.
-\end{proof}
-
-If $p_i=g$, then $q_i=3/4+1/(4K)$. The rule still removes a fraction $\lambda_i$ of those copies. The probability of an improvement can nevertheless fall if the excluded edits include a useful instruction. Even a guaranteed reduction in exact copies need not reduce duplicates in test behavior. These observations motivate the controls below.
-
-\subsection{Program Synthesis with Exhaustive Verification}
-\label{sec:sorting}
-
-We ask agents to synthesize a sorting network \citep{bundala}. Each instruction $(a,b)$, $a<b$, places the smaller of two wire values on wire $a$ and the larger on $b$. For $w$ wires there are $\binom{w}{2}$ instructions. We test all $2^w$ binary inputs. If a real input produced an inversion, thresholding between the inverted values would give a binary counterexample because thresholding commutes with minimum and maximum. A zero failure count therefore certifies sorting for every input from a totally ordered domain.
-
-\begin{table}[t]
-\centering
-\caption{Successful synthesis runs out of 512 at 520 program evaluations. Column headings give the number of wires and instructions. Each success passes the exhaustive verifier.}
-\label{tab:agents}
-\small
-\setlength{\tabcolsep}{3.3pt}
-\begin{tabular}{@{}lrrrrr@{}}
-\toprule
-Policy & $5/9$ & $5/10$ & $5/11$ & $6/12$ & $6/14$\\
-\midrule
-Fresh programs & 44 & 200 & 431 & 0 & 4\\
-Independent edits & \textbf{446} & \textbf{512} & \textbf{512} & 9 & 270\\
-Social $Q$ & 232 & 427 & 496 & 5 & 173\\
-\midrule
-Uniform rate & 364 & 509 & 511 & \textbf{20} & \textbf{417}\\
-Shuffled gate & 325 & 509 & 511 & \textbf{20} & 413\\
-Divergence gate & 309 & 507 & 511 & 17 & 404\\
-Uniform + decay & 302 & 492 & 507 & 9 & 301\\
-Gate + decay & 268 & 490 & 507 & 5 & 274\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-We use $N=8$ agents for $T=64$ rounds, with $\gamma=0.7$ and $\tau=0.1$. Each run begins with independent uniform instructions. All methods share initial programs and a budget of $8+8\cdot64=520$ evaluations. We continue after success for uniform accounting. The first two controls in Table~\ref{tab:agents} resample the full program or edit one uniformly chosen slot of the personal record with a uniform instruction. The social baseline sets $\gamma=0$. The uniform rate sets $K_i=1$ for everyone. The shuffled control randomly permutes the eight gate values before allocation within each round. This preserves the total conditional intervention probability for a given state. Unless marked as decayed, policies use $h_t=1$.
-
-\paragraph{Which part helps?}
-Table~\ref{tab:agents} separates the effect of making alternative edits from the effect of assigning them by divergence. On six wires with 14 instructions, the fixed gate raises success from $173/512$ to $404/512$ relative to the social policy. In paired runs it wins 257 times and loses 26 times, a difference of 45.1 percentage points (approximate 95\% interval $[40.0,50.2]$). But the uniform rate solves 417 runs. The gate's paired difference relative to that control is $-2.5$ points ($[-6.8,1.7]$). On five wires with nine instructions, the gate trails the uniform rate by 10.7 points ($[-15.5,-6.0]$), and independent editing wins outright. We use the sample standard error of the paired binary differences with a normal multiplier of 1.96. These are descriptive intervals without adjustment for multiple comparisons.
-
-\paragraph{What the agents repeat.}
-On six wires with 14 instructions, 70.5\% of social proposals have a failure mask identical to the current leader's. The rate falls to 28.5\% with the fixed gate and 25.2\% with a uniform rate. These fractions include rounds after success and measure agreement on behavior, distinct from exact copies in Proposition~\ref{prop:copy}. Shuffling the gate matches or exceeds the directed gate's success count in every column. We find evidence for keeping alternative edits available, but no advantage from targeting them by failure agreement in these tasks.
-
-\subsection{When Does Targeting Help?}
-\label{sec:allocation}
-
-Does the gate help because agents explore more often, or because it selects the right agents? Permutation isolates the allocation effect for a single round.
-
-\begin{proposition}[Value of assigning the gate]
-\label{prop:allocation}
-Fix a population and let $A$ contain all proposals strictly better than the current leader. Write $\Delta_i=R_i(A)-Q_i(A)$. Let $U$ count improving proposals under Eq.~\eqref{eq:mix} and $U_{\rm perm}$ count them after a uniform permutation of gate values across agents. Conditional on the state,
-\begin{align}
- \E[U-U_{\rm perm}]
- &=\gamma h_t\sum_{i=1}^N(K_i-\bar K)\Delta_i \nonumber\\
- &=N\gamma h_t\,\operatorname{Cov}_N(K,\Delta),
- \label{eq:allocation}
-\end{align}
-where $\bar K$ is the population mean and the empirical covariance uses divisor $N$.
-\end{proposition}
-\begin{proof}
-Agent $i$ improves with probability $Q_i(A)+\gamma h_t K_i\Delta_i$. Each agent receives gate value $\bar K$ in expectation under permutation. Summing the differences cancels the baseline terms. Centering $\Delta_i$ leaves the sum unchanged since the centered weights sum to zero.
-\end{proof}
-
-The sign depends on the \emph{incremental} value of an alternative edit. An agent with the largest probability of success under $R_i$ may also have the largest probability under $Q_i$. Spending extra edits there could have little effect. If all agents have the same failure mask, the allocation advantage is exactly zero, even though every gate is fully active.
-
-\begin{table}[t]
-\centering
-\caption{Expected number of strict improvements in the next batch of eight proposals on six wires with 14 instructions. Both policies are evaluated at the same states. SE is the standard error of the paired difference across 512 runs.}
-\label{tab:assignment}
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}rrrrr@{}}
-\toprule
-Step & Directed & Permuted & Difference & SE\\
-\midrule
-0  & \textbf{1.00954} & 0.91298 & $+0.09656$ & 0.00165\\
-8  & \textbf{0.28713} & 0.27531 & $+0.01182$ & 0.00064\\
-32 & \textbf{0.04232} & 0.04196 & $+0.00036$ & 0.00011\\
-63 & 0.00719 & \textbf{0.00721} & $-0.00002$ & 0.00002\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{An exact check on the search states.}
-For the six-wire, 14-instruction task, we replayed the fixed-gate runs and froze each population after 0, 8, 32 and 63 updates. For each agent we enumerated both choices of base, all 14 slots and all 15 instructions. Weighting the 420 outcomes by each proposal rule gives $Q_i(A)$ and $R_i(A)$ exactly for that state. This diagnostic used extra verifier calls offline. Its results never entered selection.
-
-Table~\ref{tab:assignment} shows an initial advantage of about one extra improving proposal per ten batches. By step 32 the difference is below 0.001 per batch. Solved runs contribute zero to both columns. The numbers of unsolved runs are 512, 505, 271 and 113, respectively. Even restricting to unsolved runs leaves a step-32 advantage below 0.001. This is a local comparison along one policy's trajectories. It explains how an early gain in the number of improvements can coexist with a lower final success count. It does not predict the size of each improvement or the future states it makes reachable.
-
-\subsection{Protocol for Repository Coding Agents}
-\label{sec:llm}
-
-The following extension is a proposed evaluation. We have yet to evaluate language-model agents. On a repository issue from SWE-bench \citep{swebench}, start each agent from an isolated checkout of the same revision. Store a patch, visible test outcomes, modified symbols and a short diagnosis as each record. Run a common fixed set of visible tests on each patch in a clean environment. Treat invalid patches and timeouts as failed evaluations. Exclude test modifications from accepted patches. Keep the benchmark's hidden evaluation separate from all search and selection.
-
-For $Q_i$, ask the agent to revise its own patch using the leader's diagnosis and visible failures. For $R_i$, ask it to pursue a different causal hypothesis and target a different symbol when feasible. A prompt alone does not ensure that $R_i(\{g\})=0$. Detect exact copies by comparing resulting source trees and charge rejected proposals against the same budget. Record abstentions if no distinct patch is produced. With sparse or absent visible tests, compare a uniform rate against additional evidence such as overlap of edited symbols.
-
-Compare a single agent, independent samples with a common selector, social sharing, uniform alternative edits, shuffled gates and directed gates. Fix the model version, tools, aggregate token allowance, execution budget and deadline per issue. Select one patch using visible failures, then patch size and a deterministic tie rule. Submit only this patch to the hidden verifier. Report the fraction of resolved issues, paired uncertainty by issue, inference cost per resolution and time to first visible success. A separate cross-task study could tune the policy on development repositories and then freeze it before evaluating on disjoint repositories.
-
-\section{Traditional Optimization Benchmarks}
+\section{Numerical Experiments}
 \label{sec:experiments}
 
 \paragraph{Design.}
@@ -423,19 +266,48 @@ On 30-dimensional Rastrigin at step 100, PSO reaches a median of 81.36 and scale
 \paragraph{Scale invariance and accuracy are distinct.}
 On 30-dimensional Schwefel, scaled constant modulation improves the median from 4,988 for fixed DPSO to 2,460. On Ackley at the same dimension it worsens the median from 0.457 to 3.16. Scaling makes the result insensitive to the units of a given objective, but the appropriate relative amplitude can still vary across objectives. For Sphere in 30 dimensions, decay reduces the scaled method's median from $0.139$ to $3.97\times10^{-6}$, while PSO reaches $1.97\times10^{-19}$. PSO wins all 30 pairs at each dimension on Sphere. This precision cost matters even when the absolute error appears small.
 
+\subsection{Can Local Refinement Recover Precision?}
+\label{sec:refinement}
+
+The Sphere results suggest a direct test. What happens if the swarm hands its best point to a local search before it exhausts the budget? We repeat the comparison on the same 108 settings with 30 fresh paired runs per setting. For PSO and scaled DPSO with decay, we compare two ways to spend the last 10,000 evaluations. The full runs use all 1,000 swarm updates. The hybrids use 750 updates followed by coordinate probes and quadratic interpolation around the best point. DPSO decays over its actual swarm horizon in each case. All four methods use 40,040 evaluations, and both hybrids use the same refinement rule (Appendix~\ref{app:refine}).
+
+\begin{table}[t]
+\centering
+\caption{Fresh paired runs. Each cell counts lower, equal and higher median objectives for the first method relative to the second. Bold marks the larger of the win and loss counts. Here D denotes scaled DPSO with decay, P denotes PSO and $+$ denotes local refinement.}
+\label{tab:refinement}
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Comparison & Uni. & Multi. & All \\
+\midrule
+D vs. P & 6/0/\textbf{39} & \textbf{41}/0/22 & 47/0/\textbf{61} \\
+D+ vs. D & \textbf{39}/0/6 & \textbf{47}/0/16 & \textbf{86}/0/22 \\
+P+ vs. P & \textbf{30}/1/14 & \textbf{52}/8/3 & \textbf{82}/9/17 \\
+D+ vs. P & \textbf{30}/1/14 & \textbf{55}/6/2 & \textbf{85}/7/16 \\
+D+ vs. P+ & 14/3/\textbf{28} & \textbf{43}/13/7 & \textbf{57}/16/35 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:refinement} shows why the choice of control matters. Refined DPSO wins 85 settings against standard PSO, but refinement alone also improves PSO in 82 settings. With both methods refined, DPSO records 57 wins, 16 ties and 35 losses. Its advantage comes from the multimodal group, with 43 wins and 7 losses. On the nominally unimodal group, refined PSO wins twice as often.
+
+Some comparisons turn on tiny differences. Counting medians $a,b$ as tied whenever $|a-b|\le 10^{-10}\max(1,|a|,|b|)$ changes the comparison between the two hybrids to 41 wins, 55 ties and 12 losses for DPSO. Across 2,000 paired bootstrap resamples of run indices, the central 95\% range of the exact win count minus the loss count is 8 to 30. This measures sensitivity to run selection on the same functions.
+
+On 30-dimensional Sphere, refinement lowers the DPSO median from $4.88\times10^{-6}$ to $1.67\times10^{-60}$. Refined PSO reaches $1.66\times10^{-60}$. The two hybrids also tie at zero on Ackley. On Rastrigin, refined DPSO achieves $43.78$ against $58.20$ for refined PSO, though using the full budget for DPSO does better still at $38.80$. On Rosenbrock, the hybrid raises the DPSO median from $26.43$ to $73.70$. A local model built from separate coordinate probes can miss interactions in a curved valley.
+
 \section{Limitations and Conclusion}
 
-The common design question is whether agreement with a leader makes exploration more valuable. On numerical functions a diminishing push often helps refine the final solution after exploration. On the discrete tasks a single late edit can still fix a program. Removing that opportunity with the same schedule can hurt. In particular, the decayed gate solves 274 of 512 six-wire, 14-instruction runs, compared with 404 under the fixed gate.
+Quadratic decay improves scaled DPSO in 99 of 108 settings relative to constant repulsion. Against PSO, scaled DPSO with decay wins 46 settings in the original sweep and 47 in the fresh runs. Reserving evaluations for local search changes this comparison. Both swarms benefit, and refined DPSO wins more often overall. Refined PSO retains the advantage on nominally unimodal functions.
 
-The two studies have different boundaries. The numerical comparisons use a fixed benchmark registry and a single coefficient configuration. Their win counts describe that suite, without establishing superiority across black-box optimizers. The program study has small alphabets, cheap complete verification and no language-model inference. It gives a concrete test of collective search, with no evidence yet that failure-based targeting beats uniform diversification. A repository study should retain the independent and uniform controls and measure whether a proposed alternative actually changes program behavior before attributing gains to the gate.
+The experiments reuse one registry and one configuration of swarm coefficients. Win counts give equal weight to each setting regardless of the size of the difference. The fixed-attractor analysis excludes moving records, clipping and local refinement. It cannot guarantee escape from a local minimum. The next test is to repeat the matched comparison on unseen, rotated objectives, where coordinate probes may be less effective.
 
 \section*{Impact Statement}
 
-Population search can increase the computational cost of software development and produce changes that satisfy incomplete tests while introducing regressions. For repository use, agents should execute in isolated environments with limited privileges and explicit cost limits. Maintainers should review the selected patch and run independent regression tests before integration. Exhaustive verification in the sorting study covers the specified ordering property only.
+Black-box optimization can require expensive simulations or physical measurements. We count initialization and subsequent evaluations in the budget so that the cost of exploration is explicit. Applications with costly errors should validate the selected solution independently, especially when small differences in final precision affect feasibility.
 
 \section*{AI Disclosure Statement}
 
-OpenAI Codex assisted in preparing this manuscript, developing the normalized and discrete updates, deriving proofs, identifying related work and designing the experiments. It wrote and ran the evaluation scripts, checked the results, and drafted the text, figure and tables. The program search agents used explicit edit rules and deterministic tests. This draft awaits independent author review of the mathematics, experiments, citations and conclusions.
+OpenAI Codex assisted in preparing this manuscript, developing the normalized update, deriving proofs, identifying related work and designing the experiments. It wrote and ran the evaluation scripts, checked the results and drafted the text, figure and tables. This draft awaits independent author review of the mathematics, experiments, citations and conclusions.
 
 \bibliography{references}
 \bibliographystyle{icml2027}
@@ -458,8 +330,6 @@ For the displayed decimal coefficients, $P$ has trace $60.298$ and both $P-11I$ 
 \section{Reproduction Details}
 \label{app:repro}
 
-\subsection{Continuous Search}
-
 \ificmlshowauthors
 The baseline implementation and objective definitions are available in the \href{https://github.com/Kleyt0n/dpso}{DPSO repository} at revision \texttt{9607d45}.
 \fi
@@ -467,15 +337,19 @@ We used JAX 0.9.1 on CPU with 64-bit arithmetic enabled. For each setting, split
 
 For exact implementation details, we used the translated normalized coordinate $y=x/W$ on $[\ell/W,u/W]$, evaluated $f(Wy)$ and called the repository's \texttt{dpso\_step} with its default bandwidth rule and $\texttt{c3}=\eta h_t$ inside a compiled scan. This coordinate differs from $z$ by a constant shift. The PSO control also takes the three-key path, with zero modulation. Store the incumbent objective after each update and take the median over run keys. All 16,200 recorded histories were checked for finite values and nonincreasing incumbent scores.
 
-\subsection{Discrete Search and a Verifiable Program}
+\subsection{Local Refinement Protocol}
+\label{app:refine}
 
-Use NumPy 2.4.3 with \texttt{default\_rng(42)} reset for each policy and task. Enumerate wire pairs lexicographically starting at zero. Draw a $512\times8\times L$ integer array uniformly from $\{0,\ldots,K-1\}$ for the initial programs. At each round draw five $512\times8$ arrays of independent uniforms in one call, then a fresh integer array of the initial shape. The five arrays determine the slot, whether to start from $g$ (below $1/2$), whether to write a uniform instruction (below $1/4$), whether to intervene (below $\lambda_i$), and the index among sorted allowed alternatives. Convert a uniform $r$ to an index among $k$ choices by $\lfloor kr\rfloor$. Use the first slot of the fresh array for uniform instructions or the whole array for fresh programs. For shuffling, sort eight independent uniforms per run at each round from a separate generator seeded with 43 and permute the weights by the resulting indices. Equal-score personal replacements are simultaneous. A strictly better global candidate wins with ties broken by lowest index.
+For Section~\ref{sec:refinement}, use master seed 43 and the same key construction, coefficients and normalized boxes as above. The two shorter runs take the first 750 iteration keys. They use $T=750$ in the schedule, so a short DPSO run need not follow the first 750 steps of a long one. Set $B=10{,}000$ and $R=\lfloor B/(2d+1)\rfloor$. Start at the best normalized position $y$ with its cached value $F(y)$, writing $F$ here in the translated coordinates. At round $k=0,\ldots,R-1$ use radius $r=0.05\,(10^{-14})^{k/R}$. Evaluate the $2d$ box projections of $y\pm r e_j$ and let $a_j^\pm$ denote their objective values minus $F(y)$.
 
-For five wires and nine instructions, run index 5 of the fixed divergence gate first reached zero errors in round 45. Its program, read from left to right, is
+When neither probe on axis $j$ requires clipping and $a_j^++a_j^->0$, fit a parabola through the center and the two probes. Its minimizer restricted to the probe interval gives the displacement
 \[
- (3,4),\ (1,4),\ (1,2),\ (0,2),\ (0,3),\ (1,3),\ (2,4),\ (0,1),\ (2,3).
+ \delta_j = r\,\clip\left(\frac{a_j^- - a_j^+}{2(a_j^+ + a_j^-)},-1,1\right).
 \]
-For example, the first two instructions move the largest of wires 1, 3 and 4 to wire 4. We evaluated programs with binary inputs packed into machine words, applying bitwise AND and OR at each comparator. An independent check replayed each of the 20,480 final programs on explicit binary arrays and matched every recorded failure count.
+Set $\delta_j=0$ on all other axes. Evaluate the projected joint proposal $y+\delta$ once. Retain the lowest score among the incumbent, all positive probes, all negative probes and the joint proposal, in that order for ties. Use the remaining $B-R(2d+1)$ calls for the first probes in the same order at $k=R$, retaining strict improvements over the incumbent. This counts even repeated points. The local step uses no knowledge of the optimum. Its axis dependence can limit performance on rotated landscapes.
+
+For the bootstrap, draw 30 indices with replacement from the 30 runs and apply the same indices to every method and setting. Recompute all medians and count strict wins minus strict losses between the two hybrids. Use the 2.5th and 97.5th percentiles of 2,000 replicates from \texttt{numpy.random.default\_rng(44)}. The tolerance calculation is a separate sensitivity check.
+
 \clearpage
 \section{Full Numerical Results}\label{app:full}
 \subsection{10 Dimensions}

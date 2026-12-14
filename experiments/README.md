@@ -1,14 +1,14 @@
-# Adaptive search experiments
+# Numerical optimization experiments
 
-Run from the repository root after `uv sync`. The commands print CSV to standard output. The continuous sweep runs 16,200 optimizer trials on CPU.
+Run from the repository root after `uv sync`. The two sweeps print CSV to standard output. They run 16,200 and 12,960 optimizer trials, respectively.
 
 ```bash
 uv run python -m unittest discover -s tests
 uv run python -m experiments.continuous > continuous.csv
-uv run python -m experiments.sorting > sorting.csv
+uv run python -m experiments.refinement > refinement.csv
 ```
 
-## Continuous search
+## Adaptive operator selection
 
 ```python
 import jax
@@ -38,42 +38,23 @@ The CPU sweep used JAX 0.9.1. Counts below compare adaptive selection directly t
 
 Learning helped relative to choosing operators at random. It still disrupted refinement on many smooth objectives. Adaptive selection beat PSO on 5 of 45 nominally unimodal settings and 28 of 63 multimodal settings. Scaled DPSO with decay beat PSO on 5 and 41, respectively. The adaptive method often reduced the accuracy penalty of the scaled method without recovering PSO precision. For example, on Sphere in 30 dimensions the median fell from 3.97e-6 to 4.80e-12, while PSO reached 1.97e-19.
 
-## Allocation of program edits
+## Local refinement at a fixed budget
 
-The controller assigns half the agents to alternative edits. It groups agents by disagreement with the leader on at most 10% of visible tests and by whether personal progress has stalled for at least two rounds. For each group it estimates the difference between the alternative and ordinary rates of beating the frozen leader. Both rates start with one success and one failure. The learned policy ranks agents by this difference and allocates uniformly in 15% of rounds. The uniform control draws a random half every round. The shuffled policy uniformly permutes the learned selection. Because exactly half the agents are selected, every subset of that size is equally likely after permutation, regardless of the scores. Shuffled is a second realization of the uniform control. Its results provide another sample of the same allocation rule.
+The second sweep uses seed 43 for a fresh set of 30 paired runs on each of the same 108 settings. It compares PSO and scaled DPSO with quadratic decay, each with and without local refinement. All four methods start with the same 40 particles and use 40,040 objective evaluations per run. Compare methods within this sweep because the seeds differ from the first experiment.
 
-The sorting experiment evaluates all binary inputs, with 512 paired initial populations per task, eight agents and 64 rounds after initialization. An ordinary proposal copies one instruction between the personal and global programs or samples a uniform instruction with probability 0.25. An alternative writes an instruction distinct from both parents at that slot. The score is the number of failing inputs. A run succeeds when the best program has no failures.
+- **Full swarm** uses 1,000 updates. The PSO control sets the modulation amplitude to zero.
+- **With refinement** uses 750 updates and spends the remaining 10,000 calls around the best point. For DPSO, decay spans the 750 swarm updates. Both refined methods use identical local search.
 
-| Wires | Instructions | Uniform | Shuffled | Learned |
-|---:|---:|---:|---:|---:|
-| 5 | 9 | 327 | 322 | **339** |
-| 5 | 10 | **509** | 508 | 505 |
-| 5 | 11 | 510 | **512** | 511 |
-| 6 | 12 | 15 | 11 | **28** |
-| 6 | 14 | 386 | 389 | **405** |
+Each round probes both directions on every axis and evaluates one joint step from quadratic interpolation. Only positive curvature with two unclipped probes contributes to the joint step. The best strict improvement survives. The radius starts at 5% of the box width and shrinks geometrically by a factor of 10⁻¹⁴ over all full rounds. Any remaining calls probe the positive axes in order, then the negative axes. The search uses objective values and bounds alone.
 
-The six-wire gains warrant replication. For 14 instructions the paired difference against uniform allocation is 3.7 percentage points with an approximate 95% interval of −0.5 to 7.9 points. The interval uses 1.96 times the standard error of the paired success differences. These five comparisons are exploratory.
+Each cell counts wins, ties and losses of the first method against the second by unrounded median objective. Bold marks the larger of the win and loss counts. DPSO uses scaled repulsion and quadratic decay.
 
-## Local SWE-bench Lite pilot
+| Comparison | Unimodal | Multimodal | All |
+|---|---:|---:|---:|
+| DPSO vs. PSO | 6/0/**39** | **41**/0/22 | 47/0/**61** |
+| Refined DPSO vs. DPSO | **39**/0/6 | **47**/0/16 | **86**/0/22 |
+| Refined PSO vs. PSO | **30**/1/14 | **52**/8/3 | **82**/9/17 |
+| Refined DPSO vs. PSO | **30**/1/14 | **55**/6/2 | **85**/7/16 |
+| Refined DPSO vs. refined PSO | 14/3/**28** | **43**/13/7 | **57**/16/35 |
 
-The runner targets two [SWE-bench Lite](https://huggingface.co/datasets/princeton-nlp/SWE-bench_Lite) test instances. It requires macOS with `sandbox-exec`, a local Ollama server with `qwen2.5-coder:7b`, and a clean disposable SymPy checkout. Before generation the verifier checks the Git revision, compares the source and test files with their committed versions and requires the expected baseline failure mask. Each check imports the proposed module in a fresh restricted Python process. Use an isolated machine without secrets. The task file and function are supplied to the agents, so this pilot evaluates localized editing.
-
-Prepare a Python environment with `uv venv --python 3.9 /tmp/dpso-env` and `uv pip install --python /tmp/dpso-env/bin/python mpmath==1.2.1 pytest==7.4.4 hypothesis`. For each instance, use a Git checkout at the revision below and put only its `problem_statement` in the issue file. Run one policy at a time. This example produces three JSONL files with one prediction per issue in each file.
-
-```bash
-for policy in learned uniform shuffled; do
-    for task in 18835 20154; do
-        uv run python -m experiments.swe_lite "$task" "/path/to/sympy-$task" \
-            "/path/to/$task.txt" /tmp/dpso-env --policy "$policy" || exit 1
-    done > "predictions-$policy.jsonl"
-done
-```
-
-| Issue | Base commit | Output format |
-|---|---|---|
-| sympy__sympy-18835 | `516fa83e69caf1e68306cfc912a13f36c434d51c` | Replacement for `uniq` |
-| sympy__sympy-20154 | `bdb49c4abfb35554a3c8ce761696ffff3bb837fe` | Text replacements in `partitions` |
-
-Each policy receives four agents and four rounds, including a common initial assignment. There are 16 generation slots per issue and policy, each capped at 320 generated tokens with a 4,096-token context. Seeds run from 42 to 57. Identical prompts and seeds can reuse responses and count against the same budget. Actual token consumption varies. An invalid edit consumes its slot. The leader minimizes visible failures, breaking ties by function length. The original body remains eligible. Use one policy per prediction file for the [official evaluation harness](https://www.swebench.com/SWE-bench/guides/evaluation/).
-
-In the local pilot we applied the benchmark test patch only after freezing the outputs and ran the listed tests directly. All three policies retained the original function on 18835, failing the bug test and passing 41 regression tests. On 20154 the first ordinary proposal in the shared initial round already passed both held-out bug tests and all 40 regression tests. That proposal was the shuffled policy's final patch. Benchmark success therefore preceded learned allocation. The later difference concerned the additional visible check for independent dictionaries with `size=True`. The learned and uniform policies fixed that case, while the shuffled policy left it unresolved. These are local checks on two issues, insufficient for an official benchmark score or a ranking of coding agents.
+The matched comparison gives refined DPSO 57 wins, 16 ties and 35 losses. Its advantage comes from the multimodal group. Treating differences of at most `1e-10 * max(1, abs(a), abs(b))` between medians as ties gives 41 wins, 55 ties and 12 losses. These comparisons reuse the same functions with new random draws. The standard PSO and DPSO implementations are unchanged.
