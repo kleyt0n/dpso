@@ -1,0 +1,655 @@
+\documentclass{article}
+\usepackage{microtype,graphicx,booktabs}
+\usepackage[hyperfootnotes=false]{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage[preprint]{icml2027}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{tikz}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\KL}{D_{\mathrm{KL}}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\R}{\mathbb{R}}
+\definecolor{sea}{HTML}{007568}
+\definecolor{rust}{HTML}{AC441C}
+\definecolor{ink}{HTML}{344F78}
+\icmltitlerunning{Divergence-Guided Particle Swarm Optimization for Continuous Search and Coding Agents}
+
+\begin{document}
+\twocolumn[
+\icmltitle{Divergence-Guided Particle Swarm Optimization\texorpdfstring{\\}{ }
+for Continuous Search and Coding Agents}
+\begin{icmlauthorlist}
+\icmlauthor{Kleyton da Costa}{puc}
+\icmlauthor{Bernardo Modenesi}{utah}
+\icmlauthor{Ivan F. M. Menezes}{puc}
+\icmlauthor{H\'elio Lopes}{puc}
+\end{icmlauthorlist}
+\icmlaffiliation{puc}{Pontifical Catholic University of Rio de Janeiro, Rio de Janeiro, Brazil}
+\icmlaffiliation{utah}{University of Utah, Salt Lake City, UT, USA}
+\icmlcorrespondingauthor{Kleyton da Costa}{kleyton.vsc@gmail.com}
+\icmlkeywords{particle swarm optimization, program synthesis, multi-agent search, black-box optimization}
+\vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+When several agents copy the same promising solution, an entire population can repeat the same mistake.
+Divergence-guided particle swarm optimization (DPSO) uses similarity between personal and global records to control exploration.
+We normalize the continuous update, decay its magnitude over a finite budget, and prove invariance to changes of units and a terminal mean-square bound under a fixed attractor.
+For agents editing programs, we use agreement on failing tests to redirect proposed edits and derive when targeting produces more improving edits than random allocation.
+On 36 numerical functions in 10, 30 and 50 dimensions, scaled DPSO with decay improves on the PSO median in 41 of 63 multimodal settings and 5 of 45 nominally unimodal settings.
+In exhaustive tests of small sorting programs, directed edits improve on social copying, yet simpler mutation rules match or exceed their success rates.
+\end{abstract}
+
+\section{Introduction}
+
+Consider eight agents repairing a sorting program. Each has found a patch that fails one test. If the patches fail on different inputs, exchanging edits could help. If all eight fail on the same input, their scores obscure a shared blind spot. A useful search rule must decide both \emph{when} to diversify and \emph{what} to change. The first question depends on the evidence available to the agents. The second depends on the representation of a solution.
+
+Particle swarm optimization (PSO) lets particles retain their own best discoveries while learning from a common leader \citep{kennedy1995particle,shi1998modified,poli2007particle}. In continuous spaces, a particle can move away from the leader along its current displacement. Divergence-guided PSO \citep{dpso} weights this movement by the similarity of the two records. Two limitations motivate this revision. A fixed step has different effects in different units, and an outward push can persist long after the swarm has found the right basin. In program search a third problem arises. Subtracting one patch from another gives no general direction in which to edit code.
+
+We separate the similarity calculation from the action it triggers. For vectors, we apply a bounded perturbation in normalized coordinates and reduce it with the remaining budget. For programs, we redistribute probability from copying to alternative edits. Both use an exponential gate on a divergence between representations of stored solutions. The distinction matters at exact agreement. The continuous direction is then zero, whereas a discrete agent can still choose a different instruction.
+
+We make three contributions. First, we derive a change-of-units guarantee and a finite-horizon stability result with explicit assumptions. Second, we give a discrete rule whose effect on exact copies and one-step success can be computed separately. Third, we compare both mechanisms against controls that isolate the effects of scale, decay, independent search and mutation. Our coding experiment uses rule-based agents with an exhaustive verifier. We specify a separate protocol for testing language-model agents on repository issues.
+
+\section{Related Work}
+
+\paragraph{Diversity in particle swarms.}
+Attractive and repulsive PSO switches the swarm between phases using a population diversity measure \citep{arpso}. DPSO instead assigns each particle its own weight based on two stored records \citep{dpso}. Our analysis builds on the dynamical perspective of \citet{clerc2002particle}. We distinguish stability of a system with a fixed attractor from the behavior of a swarm whose records change after selection.
+
+\paragraph{Agent optimization.}
+SwarmAgentic searches over agent roles and collaboration structures \citep{swarmagentic}. AgentPSO evolves reusable reasoning skills using personal and population experience \citep{agentpso}. Our target is the program returned for one task under a fixed evaluation budget. This lets us compare agents that receive the same test feedback while varying how they use information from peers. Learning a policy that transfers across tasks would require a separate evaluation on unseen tasks.
+
+\section{Continuous DPSO}
+\label{sec:method}
+
+Let $f$ be a deterministic, real-valued objective on a box $[\ell,u]\subset\R^d$ with strictly positive widths. Set $S=\operatorname{diag}(u-\ell)$ and write $x=\ell+Sz$ for $z\in[0,1]^d$. Minimize $F(z)=f(\ell+Sz)$. Particle $i$ has a normalized position $z_i$, velocity $v_i$, and personal record $p_i$. The best position ever observed by the population is $g$. Records store positions and their scores. Ties retain the incumbent, with the lowest particle index breaking simultaneous ties.
+
+\subsection{A Gate on the Records}
+
+For distributions with positive densities $p,q$, a convex generator $\phi$ with $\phi(1)=0$ defines the divergence
+$D_\phi(P\Vert Q)=\int q\,\phi(p/q)$ \citep{ali1966general}.
+For $\phi(s)=s\log s$ this gives the Kullback--Leibler divergence \citep{kullback1951information}. Let $P_a=\mathcal{N}(a,s^2I_d)$ with $s>0$. For bandwidth $\beta>0$, set
+\begin{align}
+K_i &= \exp\left(-\frac{\|p_i-g\|_2^2}{2\beta^2 d}\right)
+\label{eq:gate}\\
+&= \exp\left(-\frac{s^2}{\beta^2 d}\KL(P_{p_i}\Vert P_g)\right).\nonumber
+\end{align}
+Indeed, the Gaussian log density ratio is the difference of two squared distances divided by $2s^2$. Taking expectation under $P_{p_i}$ cancels the equal variance terms and leaves $\|p_i-g\|^2/(2s^2)$. These distributions encode point records. They are not fitted distributions of particle trajectories.
+
+A larger $\beta$ increases the weight at every nonzero separation. The choice of divergence affects even the far tail. For example, the generator $\frac12(\sqrt{s}-1)^2$ gives squared Hellinger distance in $[0,1]$. A gate $\exp(-\alpha H^2)$ with $\alpha>0$ then stays above or equal to $e^{-\alpha}$, so replacing KL with this distance would leave a positive floor.
+
+\subsection{Direction, Scale and Budget}
+
+Let $t=0,\ldots,T-1$ and $h_t=(1-t/T)^2$. Suppress the time index on the current state. Draw two independent vectors $r_1,r_2$ with independent uniform entries on $[0,1]$ and an independent scalar $r_3$ uniform on $[0,1]$ for every particle and step. With $\odot$ denoting elementwise multiplication, define
+\begin{align}
+b_i &= \omega v_i+c_1 r_1\odot(p_i-z_i)
+                   +c_2 r_2\odot(g-z_i), \label{eq:base}\\
+m_i &= \eta h_t r_3 K_i
+           \frac{z_i-g}{\|z_i-g\|_2+\epsilon}, \label{eq:mod}\\
+v_i^+ &= \clip(b_i+m_i,-\nu,\nu),\qquad
+z_i^+ = \clip(z_i+v_i^+,0,1). \label{eq:update}
+\end{align}
+Clipping acts coordinatewise. We use $\epsilon>0$, $\eta\ge0$ and $\nu>0$. The records decide how much to intervene, while the current displacement sets the direction. The last update uses $h_{T-1}=T^{-2}$. Setting $\eta=0$ recovers PSO for the same draws. For a common physical width $W$, the physical modulation has amplitude $W\eta h_t$. The original fixed amplitude $c_3$ corresponds to $\eta=c_3/W$ and $h_t=1$ when the direction regularizer is expressed in the same units.
+
+\begin{algorithm}[t]
+\caption{Synchronous continuous DPSO}
+\label{alg:continuous}
+\begin{algorithmic}[1]
+\REQUIRE $F,N,d,T,\omega,c_1,c_2,\eta,\beta,\nu,\epsilon$
+\STATE Draw $z_i$ independently and uniformly on $[0,1]^d$.
+\STATE Set $v_i=0$, $p_i=z_i$ and cache $F(p_i)$ for all $i$.
+\STATE Set $g$ to the position with the lowest cached score.
+\FOR{$t=0,\ldots,T-1$}
+  \STATE Freeze $g$ and compute $h_t=(1-t/T)^2$.
+  \FOR{each particle $i$ in parallel}
+    \STATE Draw $r_1,r_2,r_3$ and apply Eqs.~\eqref{eq:gate}--\eqref{eq:update}.
+    \STATE Evaluate $F(z_i^+)$ once and store the new state.
+    \IF{$F(z_i^+)<F(p_i)$}
+      \STATE Replace $p_i$ and its cached score.
+    \ENDIF
+  \ENDFOR
+  \STATE Replace $g$ by the best record if strictly better.
+\ENDFOR
+\RETURN $\ell+Sg$ and $F(g)$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Cost.}
+Algorithm~\ref{alg:continuous} makes $N(T+1)$ objective calls. With evaluation cost $C_f$, the work per iteration is $\Theta(N(d+C_f))$ and the persistent state occupies $\Theta(Nd)$ words. Each particle compares itself only to $g$. A comparison with every other particle would change this accounting. These work bounds imply no fixed percentage for elapsed-time overhead.
+
+\section{What Repulsion Can Guarantee}
+\label{sec:theory}
+
+\begin{proposition}[Changes of units]
+\label{prop:units}
+Let $x'=Ax+b$ for positive diagonal $A$, with bounds transformed accordingly and $f'(x')=f(A^{-1}(x'-b))$. Under coupled draws, Algorithm~\ref{alg:continuous} yields identical normalized trajectories and corresponding physical records in exact arithmetic.
+\end{proposition}
+\begin{proof}
+The new width matrix is $AS$. Hence
+$(AS)^{-1}(x'-A\ell-b)=S^{-1}(x-\ell)$.
+The normalized objectives and initial states agree. Equations~\eqref{eq:gate}--\eqref{eq:update} use only normalized quantities and common draws. Identical scores and tie handling preserve equality at selection, proving the claim by induction.
+\end{proof}
+
+For example, changing a domain width from $10$ to $1$ multiplies a fixed physical amplitude's normalized size by ten. Adjusting only the kernel bandwidth leaves this effect intact. Proposition~\ref{prop:units} concerns translations and positive coordinate scalings. General rotations need not preserve coordinatewise clipping.
+
+\begin{proposition}[Perturbation and exact collapse]
+For a given state and common draws, the one-step position difference from unmodulated PSO has norm at most $\eta h_t K_i$. Its conditional expected squared norm is at most $\eta^2 h_t^2 K_i^2/3$. A state with all $z_i=p_i=g$ and $v_i=0$ is absorbing.
+\end{proposition}
+\begin{proof}
+Both clips are Euclidean projections onto boxes and hence nonexpansive. Apply this twice and use $\|m_i\|\le\eta h_t r_3 K_i$ and $\E r_3^2=1/3$. At exact collapse all displacement terms vanish, including the numerator in Eq.~\eqref{eq:mod}.
+\end{proof}
+
+Thus even a bounded intervention can dominate a small base velocity. It cannot restart a completely stationary swarm. The next result quantifies how much forcing can remain at the end of a run in a tractable local model.
+
+\begin{theorem}[Terminal error at a fixed attractor]
+\label{thm:terminal}
+Consider the auxiliary dynamics of Eqs.~\eqref{eq:base}--\eqref{eq:update} with both clips removed and $p_i=g=a$ fixed throughout. Let $\omega=0.7298$, $c_1=c_2=1.49618$, and $Y_t=(z_i^{(t)}-a,v_i^{(t)})$. For an initial state of finite second moment independent of future draws, there exist constants $C<\infty$ and $0<q<1$ independent of $T,d,\eta$ such that
+\begin{equation}
+\big(\E\|Y_T\|^2\big)^{1/2}
+\le C q^T\big(\E\|Y_0\|^2\big)^{1/2}+C\eta T^{-2}.
+\label{eq:bound}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+For one coordinate, let $\phi=c_1r_1+c_2r_2$. The homogeneous transition and the input vector are
+\[
+A_\phi=\begin{pmatrix}1-\phi&\omega\\-\phi&\omega\end{pmatrix},
+\qquad B=(1,1)^\top .
+\]
+Writing $c=c_1=c_2$ gives $\E\phi=c$ and $\E\phi^2=7c^2/6$. Take
+\[
+P=\begin{pmatrix}42.347&-14.236\\-14.236&17.951\end{pmatrix}.
+\]
+Direct substitution gives $11 I\preceq P\preceq49 I$ and
+$P-\E[A_\phi^\top P A_\phi]\succeq0.99 I$
+(Appendix~\ref{app:certificate}). Sum the $P$-quadratic forms over coordinate pairs and take the square root of their expectation, denoted $L_t$. Independence of fresh draws from the current state contracts the homogeneous part by $q=\sqrt{1-0.99/49}$. The triangle inequality in this weighted $L^2$ space gives
+\[
+ L_{t+1}\le q L_t + \sqrt{B^\top P B}\,\eta h_t .
+\]
+No independence between the input and the state is needed. Iterating, the input sum satisfies
+\[
+ \sum_{t=0}^{T-1}q^{T-1-t} h_t
+ \le \frac{1}{T^2}\sum_{k=1}^\infty k^2q^{k-1}
+ =\frac{1+q}{T^2(1-q)^3}.
+\]
+Equivalence of the two norms proves Eq.~\eqref{eq:bound}.
+\end{proof}
+
+The result bounds root mean square distance to the fixed point, which can be suboptimal. With constant amplitude the same argument gives an $O(\eta)$ upper bound on the forcing contribution. Neither bound implies a positive error floor. Selection, a moving leader and active clipping fall outside the auxiliary model.
+
+\section{DPSO for a Population of Coding Agents}
+\label{sec:agents}
+
+Suppose a task has $M$ visible tests and each program $x$ produces a vector $b(x)\in\{0,1\}^M$ of failures. Each agent maintains its own program $p_i$ and can inspect the shared program $g$. Minimize the number of failures. To compare the \emph{identities} of failed tests, set
+\begin{align}
+ D_i &= M^{-1}\|b(p_i)-b(g)\|_2^2, \\
+ K_i &= \exp(-D_i/\tau),\qquad
+ \lambda_i=\gamma h_t K_i . \label{eq:prob}
+\end{align}
+Here $\tau>0$, $0\le\gamma\le1$ and $h_t\in[0,1]$. On binary records $D_i$ is the fraction of tests on which the two programs disagree. Equation~\eqref{eq:gate} applied to these records with $\beta^2=\tau/2$ gives exactly this gate. For example, if two programs each fail one of 32 tests, their gate at $\tau=0.1$ is $1$ for the same failure and $e^{-0.625}\approx0.535$ for different failures. Programs that agree on all visible tests receive identical weights.
+
+\subsection{From Velocity to an Edit Distribution}
+
+Let $Q_i$ be a baseline conditional distribution over proposals and $R_i$ a distribution over alternatives. The discrete update samples a program from
+\begin{equation}
+ Q_i^+=(1-\lambda_i)Q_i+\lambda_i R_i .
+ \label{eq:mix}
+\end{equation}
+This defines a search policy for discrete actions. The shared element with continuous DPSO is the divergence gate. The velocity dynamics and Theorem~\ref{thm:terminal} apply only to continuous particles.
+
+For an executable instance, represent a program by $L$ instructions from an alphabet of size $K\ge3$. Choose one slot uniformly. A fair coin selects either $p_i$ or $g$ as the base program. Under $Q_i$, copy the other record's instruction at this slot with probability $3/4$, or write a uniformly sampled instruction with probability $1/4$. Under $R_i$, write a uniformly sampled instruction distinct from both records at this slot. Neither distribution changes other slots. Every alternative therefore differs from both parents, even when the parents coincide.
+
+\begin{algorithm}[t]
+\caption{Population search for one verified program}
+\label{alg:agents}
+\begin{algorithmic}[1]
+\REQUIRE Verifier $b$, proposal rules $Q,R$, $N,T,\gamma,\tau,h$
+\STATE Initialize $N$ programs and evaluate their failure masks.
+\STATE Store personal records and the best program $g$.
+\FOR{$t=0,\ldots,T-1$}
+  \STATE Freeze $g$ and its failure mask for this round.
+  \FOR{agent $i$ in parallel}
+    \STATE Compute $\lambda_i$ from Eq.~\eqref{eq:prob}.
+    \STATE Sample $x_i$ from Eq.~\eqref{eq:mix} and run $b(x_i)$.
+    \IF{$\|b(x_i)\|_1\le\|b(p_i)\|_1$}
+      \STATE Store $x_i$ and its mask as the personal record.
+    \ENDIF
+  \ENDFOR
+  \STATE Update $g$ only on a strictly lower failure count.
+\ENDFOR
+\RETURN $g$ and its verification result
+\end{algorithmic}
+\end{algorithm}
+
+Algorithm~\ref{alg:agents} admits equal-score personal replacements to allow movement across programs that pass the same number of tests. A separate archive preserves the leader. Testing and storing a fresh program costs an evaluation even if it duplicates a previous one. For length-$L$ programs and explicit masks the work per round is $O(N(L+M+C_b))$, with $C_b$ the cost of executing a verification suite.
+
+\begin{proposition}[Copies and success]
+\label{prop:copy}
+Condition on the population before a round. Suppose $R_i(\{g\})=0$ and write $q_i=Q_i(\{g\})$. The expected reduction in exact copies of $g$ is $\sum_i\lambda_i q_i$. For a success set $A$, write $s_i=Q_i(A)$ and $a_i=R_i(A)$. With conditionally independent proposals the probability of at least one success is
+\[
+ 1-\prod_{i=1}^N\big[1-s_i-\lambda_i(a_i-s_i)\big].
+\]
+\end{proposition}
+\begin{proof}
+Evaluate Eq.~\eqref{eq:mix} on $\{g\}$ and on $A$. Linearity of expectation gives the copy count. Conditional independence gives the product of failure probabilities.
+\end{proof}
+
+If $p_i=g$, then $q_i=3/4+1/(4K)$. The rule still removes a fraction $\lambda_i$ of those copies. The probability of an improvement can nevertheless fall if the excluded edits include a useful instruction. Even a guaranteed reduction in exact copies need not reduce duplicates in test behavior. These observations motivate the controls below.
+
+\subsection{Program Synthesis with Exhaustive Verification}
+\label{sec:sorting}
+
+We ask agents to synthesize a sorting network \citep{bundala}. Each instruction $(a,b)$, $a<b$, places the smaller of two wire values on wire $a$ and the larger on $b$. For $w$ wires there are $\binom{w}{2}$ instructions. We test all $2^w$ binary inputs. If a real input produced an inversion, thresholding between the inverted values would give a binary counterexample because thresholding commutes with minimum and maximum. A zero failure count therefore certifies sorting for every input from a totally ordered domain.
+
+\begin{table}[t]
+\centering
+\caption{Successful synthesis runs out of 512 at 520 program evaluations. Column headings give the number of wires and instructions. Each success passes the exhaustive verifier.}
+\label{tab:agents}
+\small
+\setlength{\tabcolsep}{3.3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Policy & $5/9$ & $5/10$ & $5/11$ & $6/12$ & $6/14$\\
+\midrule
+Fresh programs & 44 & 200 & 431 & 0 & 4\\
+Independent edits & \textbf{446} & \textbf{512} & \textbf{512} & 9 & 270\\
+Social $Q$ & 232 & 427 & 496 & 5 & 173\\
+\midrule
+Uniform rate & 364 & 509 & 511 & \textbf{20} & \textbf{417}\\
+Shuffled gate & 325 & 509 & 511 & \textbf{20} & 413\\
+Divergence gate & 309 & 507 & 511 & 17 & 404\\
+Uniform + decay & 302 & 492 & 507 & 9 & 301\\
+Gate + decay & 268 & 490 & 507 & 5 & 274\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We use $N=8$ agents for $T=64$ rounds, with $\gamma=0.7$ and $\tau=0.1$. Each run begins with independent uniform instructions. All methods share initial programs and a budget of $8+8\cdot64=520$ evaluations. We continue after success for uniform accounting. The first two controls in Table~\ref{tab:agents} resample the full program or edit one uniformly chosen slot of the personal record with a uniform instruction. The social baseline sets $\gamma=0$. The uniform rate sets $K_i=1$ for everyone. The shuffled control randomly permutes the eight gate values before allocation within each round. This preserves the total conditional intervention probability for a given state. Unless marked as decayed, policies use $h_t=1$.
+
+\paragraph{Which part helps?}
+Table~\ref{tab:agents} separates the effect of making alternative edits from the effect of assigning them by divergence. On six wires with 14 instructions, the fixed gate raises success from $173/512$ to $404/512$ relative to the social policy. In paired runs it wins 257 times and loses 26 times, a difference of 45.1 percentage points (approximate 95\% interval $[40.0,50.2]$). But the uniform rate solves 417 runs. The gate's paired difference relative to that control is $-2.5$ points ($[-6.8,1.7]$). On five wires with nine instructions, the gate trails the uniform rate by 10.7 points ($[-15.5,-6.0]$), and independent editing wins outright. We use the sample standard error of the paired binary differences with a normal multiplier of 1.96. These are descriptive intervals without adjustment for multiple comparisons.
+
+\paragraph{What the agents repeat.}
+On six wires with 14 instructions, 70.5\% of social proposals have a failure mask identical to the current leader's. The rate falls to 28.5\% with the fixed gate and 25.2\% with a uniform rate. These fractions include rounds after success and measure agreement on behavior, distinct from exact copies in Proposition~\ref{prop:copy}. Shuffling the gate matches or exceeds the directed gate's success count in every column. We find evidence for keeping alternative edits available, but no advantage from targeting them by failure agreement in these tasks.
+
+\subsection{When Does Targeting Help?}
+\label{sec:allocation}
+
+Does the gate help because agents explore more often, or because it selects the right agents? Permutation isolates the allocation effect for a single round.
+
+\begin{proposition}[Value of assigning the gate]
+\label{prop:allocation}
+Fix a population and let $A$ contain all proposals strictly better than the current leader. Write $\Delta_i=R_i(A)-Q_i(A)$. Let $U$ count improving proposals under Eq.~\eqref{eq:mix} and $U_{\rm perm}$ count them after a uniform permutation of gate values across agents. Conditional on the state,
+\begin{align}
+ \E[U-U_{\rm perm}]
+ &=\gamma h_t\sum_{i=1}^N(K_i-\bar K)\Delta_i \nonumber\\
+ &=N\gamma h_t\,\operatorname{Cov}_N(K,\Delta),
+ \label{eq:allocation}
+\end{align}
+where $\bar K$ is the population mean and the empirical covariance uses divisor $N$.
+\end{proposition}
+\begin{proof}
+Agent $i$ improves with probability $Q_i(A)+\gamma h_t K_i\Delta_i$. Each agent receives gate value $\bar K$ in expectation under permutation. Summing the differences cancels the baseline terms. Centering $\Delta_i$ leaves the sum unchanged since the centered weights sum to zero.
+\end{proof}
+
+The sign depends on the \emph{incremental} value of an alternative edit. An agent with the largest probability of success under $R_i$ may also have the largest probability under $Q_i$. Spending extra edits there could have little effect. If all agents have the same failure mask, the allocation advantage is exactly zero, even though every gate is fully active.
+
+\begin{table}[t]
+\centering
+\caption{Expected number of strict improvements in the next batch of eight proposals on six wires with 14 instructions. Both policies are evaluated at the same states. SE is the standard error of the paired difference across 512 runs.}
+\label{tab:assignment}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Step & Directed & Permuted & Difference & SE\\
+\midrule
+0  & 1.00954 & 0.91298 & $+0.09656$ & 0.00165\\
+8  & 0.28713 & 0.27531 & $+0.01182$ & 0.00064\\
+32 & 0.04232 & 0.04196 & $+0.00036$ & 0.00011\\
+63 & 0.00719 & 0.00721 & $-0.00002$ & 0.00002\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{An exact check on the search states.}
+For the six-wire, 14-instruction task, we replayed the fixed-gate runs and froze each population after 0, 8, 32 and 63 updates. For each agent we enumerated both choices of base, all 14 slots and all 15 instructions. Weighting the 420 outcomes by each proposal rule gives $Q_i(A)$ and $R_i(A)$ exactly for that state. This diagnostic used extra verifier calls offline. Its results never entered selection.
+
+Table~\ref{tab:assignment} shows an initial advantage of about one extra improving proposal per ten batches. By step 32 the difference is below 0.001 per batch. Solved runs contribute zero to both columns. The numbers of unsolved runs are 512, 505, 271 and 113, respectively. Even restricting to unsolved runs leaves a step-32 advantage below 0.001. This is a local comparison along one policy's trajectories. It explains how an early gain in the number of improvements can coexist with a lower final success count. It does not predict the size of each improvement or the future states it makes reachable.
+
+\subsection{Protocol for Repository Coding Agents}
+\label{sec:llm}
+
+The following extension is a proposed evaluation. We have yet to evaluate language-model agents. On a repository issue from SWE-bench \citep{swebench}, start each agent from an isolated checkout of the same revision. Store a patch, visible test outcomes, modified symbols and a short diagnosis as each record. Run a common fixed set of visible tests on each patch in a clean environment. Treat invalid patches and timeouts as failed evaluations. Exclude test modifications from accepted patches. Keep the benchmark's hidden evaluation separate from all search and selection.
+
+For $Q_i$, ask the agent to revise its own patch using the leader's diagnosis and visible failures. For $R_i$, ask it to pursue a different causal hypothesis and target a different symbol when feasible. A prompt alone does not ensure that $R_i(\{g\})=0$. Detect exact copies by comparing resulting source trees and charge rejected proposals against the same budget. Record abstentions if no distinct patch is produced. With sparse or absent visible tests, compare a uniform rate against additional evidence such as overlap of edited symbols.
+
+Compare a single agent, independent samples with a common selector, social sharing, uniform alternative edits, shuffled gates and directed gates. Fix the model version, tools, aggregate token allowance, execution budget and deadline per issue. Select one patch using visible failures, then patch size and a deterministic tie rule. Submit only this patch to the hidden verifier. Report the fraction of resolved issues, paired uncertainty by issue, inference cost per resolution and time to first visible success. A separate cross-task study could tune the policy on development repositories and then freeze it before evaluating on disjoint repositories.
+
+\section{Traditional Optimization Benchmarks}
+\label{sec:experiments}
+
+\paragraph{Design.}
+We revisit the 36 functions of \citet{dpso}, drawn from standard benchmark families \citep{jamil2013literature}. We retain the registry's 15 nominally unimodal and 21 multimodal labels for comparability. These labels are descriptive groupings, not assertions about every stationary point. We use $d\in\{10,30,50\}$ and 30 paired runs per function and dimension. Each run uses 40 particles and 1,000 iterations, or 40,040 objective evaluations including initialization. We fix $\omega=0.7298$, $c_1=c_2=1.49618$, $\nu=0.2$, $\beta=0.1$ and $\epsilon=10^{-9}$ in normalized coordinates.
+
+\paragraph{Factorial comparison.}
+All boxes in the registry have a common width $W$ across their coordinates. We compare PSO ($\eta=0$) to four DPSO conditions. \emph{Fixed} uses $\eta=1/W$ and $h_t=1$, matching the original physical amplitude of one. \emph{Decay} changes only $h_t$ to the quadratic schedule. \emph{Scaled} sets $\eta=0.1$ and $h_t=1$. \emph{Scaled + decay} combines both changes. The value $0.1$ approximates the old relative amplitude on a width-ten box and is held constant across functions. All methods use the same normalized regularizer and random draws. We report fresh medians in double precision. The original study used means and separate iteration keys, so its numerical results and timing estimates are not pooled with ours.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\foreach \x/\col/\style/\txt in {0/ink/dashed/PSO,2/rust/densely dotted/Fixed,4.25/sea/solid/Scaled + decay}{
+  \draw[\col,\style,very thick] (\x,0) -- +(0.56,0) node[right,black]{\txt};
+}
+\begin{scope}[shift={(0,-3.05)},x=0.0079cm,y=0.018154cm]
+\draw[black!14] (0,0) node[left,black]{0} -- (900,0);
+\draw[black!14] (0,30) node[left,black]{30} -- (900,30);
+\draw[black!14] (0,60) node[left,black]{60} -- (900,60);
+\draw[black!14] (0,90) node[left,black]{90} -- (900,90);
+\draw[black!14] (0,120) node[left,black]{120} -- (900,120);
+\node[below] at (0,0) {100};
+\node[below] at (150,0) {250};
+\node[below] at (300,0) {400};
+\node[below] at (450,0) {550};
+\node[below] at (600,0) {700};
+\node[below] at (750,0) {850};
+\node[below] at (900,0) {1000};
+\node[anchor=south west,font=\small\bfseries] at (0,130) {Rastrigin};
+\draw[very thick,ink,dashed] plot coordinates {
+(0,81.359) (25,68.38) (50,62.261) (75,59.634) (100,55.678) (125,55.393) (150,55.273) (175,55.234) (200,55.224) (225,55.221) (250,55.221) (275,55.22) (300,55.22) (325,55.22) (350,55.22) (375,55.22) (400,55.22) (425,55.22) (450,55.22) (475,55.22) (500,55.22) (525,55.22) (550,55.22) (575,55.22) (600,55.22) (625,55.22) (650,55.22) (675,55.22) (700,55.22) (725,55.22) (750,55.22) (775,55.22) (800,55.22) (825,55.22) (850,55.22) (875,55.22) (900,55.22) };
+\draw[very thick,rust,densely dotted] plot coordinates {
+(0,117.53) (25,99.299) (50,93.158) (75,85.956) (100,81.279) (125,80.17) (150,77.906) (175,73.543) (200,72.653) (225,71.258) (250,67.555) (275,67.509) (300,66.266) (325,64.666) (350,64.666) (375,61.19) (400,60.508) (425,60.19) (450,58.253) (475,58.039) (500,58.039) (525,58.039) (550,58.039) (575,57.045) (600,56.484) (625,56.484) (650,56.484) (675,56.317) (700,56.317) (725,55.538) (750,53.065) (775,52.293) (800,52.081) (825,52.081) (850,50.618) (875,50.618) (900,50.618) };
+\draw[very thick,sea] plot coordinates {
+(0,122.94) (25,107.32) (50,96.234) (75,90.483) (100,84.578) (125,78.095) (150,75.919) (175,71.194) (200,69.014) (225,66.157) (250,65.017) (275,61.362) (300,57.677) (325,56.491) (350,54.55) (375,52.436) (400,51.274) (425,49.388) (450,48.612) (475,46.834) (500,45.92) (525,44.863) (550,43.004) (575,42.655) (600,42.186) (625,41.86) (650,41.501) (675,40.79) (700,40.209) (725,40.064) (750,39.939) (775,39.888) (800,39.843) (825,39.815) (850,39.34) (875,39.317) (900,39.307) };
+\end{scope}
+\begin{scope}[shift={(0,-6.45)},x=0.0079cm,y=0.472cm]
+\draw[black!14] (0,0) node[left,black]{0} -- (900,0);
+\draw[black!14] (0,1) node[left,black]{1} -- (900,1);
+\draw[black!14] (0,2) node[left,black]{2} -- (900,2);
+\draw[black!14] (0,3) node[left,black]{3} -- (900,3);
+\draw[black!14] (0,4) node[left,black]{4} -- (900,4);
+\draw[black!14] (0,5) node[left,black]{5} -- (900,5);
+\node[below] at (0,0) {100};
+\node[below] at (150,0) {250};
+\node[below] at (300,0) {400};
+\node[below] at (450,0) {550};
+\node[below] at (600,0) {700};
+\node[below] at (750,0) {850};
+\node[below] at (900,0) {1000};
+\node[anchor=south west,font=\small\bfseries] at (0,5) {Ackley};
+\draw[very thick,ink,dashed] plot coordinates {
+(0,3.5584) (25,2.8298) (50,2.3068) (75,1.9558) (100,1.8229) (125,1.7229) (150,1.6701) (175,1.5855) (200,1.5107) (225,1.5041) (250,1.5025) (275,1.502) (300,1.5018) (325,1.5018) (350,1.4239) (375,1.4214) (400,1.4212) (425,1.4212) (450,1.4211) (475,1.4211) (500,1.4211) (525,1.4211) (550,1.4211) (575,1.4211) (600,1.4211) (625,1.4211) (650,1.4211) (675,1.4211) (700,1.4211) (725,1.4211) (750,1.4211) (775,1.4211) (800,1.4211) (825,1.4211) (850,1.4211) (875,1.4211) (900,1.4211) };
+\draw[very thick,rust,densely dotted] plot coordinates {
+(0,3.9332) (25,3.0414) (50,2.5198) (75,2.1152) (100,1.6563) (125,1.4821) (150,1.2529) (175,1.0029) (200,0.84178) (225,0.70826) (250,0.67932) (275,0.67442) (300,0.67047) (325,0.64727) (350,0.62138) (375,0.61677) (400,0.5936) (425,0.57653) (450,0.57163) (475,0.57163) (500,0.56871) (525,0.53596) (550,0.53016) (575,0.53016) (600,0.53016) (625,0.51016) (650,0.49309) (675,0.49309) (700,0.4889) (725,0.48542) (750,0.46924) (775,0.46665) (800,0.46665) (825,0.46121) (850,0.46121) (875,0.45685) (900,0.45685) };
+\draw[very thick,sea] plot coordinates {
+(0,4.9527) (25,4.5116) (50,4.2409) (75,3.949) (100,3.7313) (125,3.5209) (150,3.3787) (175,3.2251) (200,3.0123) (225,2.9256) (250,2.7558) (275,2.5986) (300,2.4357) (325,2.2777) (350,2.0879) (375,1.8571) (400,1.6702) (425,1.5515) (450,1.4001) (475,1.1565) (500,1.0382) (525,0.92503) (550,0.80794) (575,0.73595) (600,0.61409) (625,0.51983) (650,0.42226) (675,0.33515) (700,0.27758) (725,0.20979) (750,0.16241) (775,0.11493) (800,0.079969) (825,0.053484) (850,0.033129) (875,0.018288) (900,0.0099788) };
+\end{scope}
+\node at (3.55,-7.1) {Iteration};
+\end{tikzpicture}
+\caption{Median best objective at 25-step intervals from step 100 in 30 dimensions. Lower is better. The ordering at step 100 reverses by step 1,000 on both functions.}
+\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Function--dimension settings with a strictly lower median objective than PSO. Each setting contributes one comparison per column. No medians tie PSO before rounding.}
+\label{tab:wins}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Step 100} & \multicolumn{2}{c}{Step 1,000}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Amplitude policy & Uni./45 & Multi./63 & Uni./45 & Multi./63\\
+\midrule
+Fixed & 9 & 16 & 0 & 25\\
+Decay & 12 & 14 & 6 & 39\\
+Scaled & 1 & 9 & 0 & 20\\
+Scaled + decay & 1 & 12 & 5 & 41\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results}
+
+\paragraph{Decay accounts for most of the improvement.}
+At the final budget, adding decay lowers the median objective relative to the corresponding constant schedule in 93 of 108 settings for the original amplitude and 99 of 108 for the scaled amplitude. Relative to PSO, the combined method wins on 41 of 63 multimodal settings and only 5 of 45 nominally unimodal settings (Table~\ref{tab:wins}). For the multimodal group, the combined method wins in 9 of 21 cases at $d=10$ and 16 of 21 at each higher dimension. Appendix~\ref{app:full} reports all comparisons, including paired win counts. A lower median need not imply that a majority of paired runs improve.
+
+\paragraph{The available budget changes the choice.}
+On 30-dimensional Rastrigin at step 100, PSO reaches a median of 81.36 and scaled DPSO with decay reaches 122.94. By step 1,000, the corresponding medians and interquartile ranges are $55.22$ $[46.02,70.14]$ and $39.31$ $[31.34,49.25]$. The combined method wins 22 of 30 pairs. On 30-dimensional Ackley it wins 26 pairs, with a median of $0.00998$ against $1.42$ for PSO. Figure~\ref{fig:curves} shows the crossover for both objectives. Step 100 is a checkpoint of a schedule designed for 1,000 steps. Restarting with $T=100$ would produce a different trajectory.
+
+\paragraph{Scale invariance and accuracy are distinct.}
+On 30-dimensional Schwefel, scaled constant modulation improves the median from 4,988 for fixed DPSO to 2,460. On Ackley at the same dimension it worsens the median from 0.457 to 3.16. Scaling makes the result insensitive to the units of a given objective, but the appropriate relative amplitude can still vary across objectives. For Sphere in 30 dimensions, decay reduces the scaled method's median from $0.139$ to $3.97\times10^{-6}$, while PSO reaches $1.97\times10^{-19}$. PSO wins all 30 pairs at each dimension on Sphere. This precision cost matters even when the absolute error appears small.
+
+\section{Limitations and Conclusion}
+
+The common design question is whether agreement with a leader makes exploration more valuable. On numerical functions a diminishing push often helps refine the final solution after exploration. On the discrete tasks a single late edit can still fix a program. Removing that opportunity with the same schedule can hurt. In particular, the decayed gate solves 274 of 512 six-wire, 14-instruction runs, compared with 404 under the fixed gate.
+
+The two studies have different boundaries. The numerical comparisons use a fixed benchmark registry and a single coefficient configuration. Their win counts describe that suite, without establishing superiority across black-box optimizers. The program study has small alphabets, cheap complete verification and no language-model inference. It gives a concrete test of collective search, with no evidence yet that failure-based targeting beats uniform diversification. A repository study should retain the independent and uniform controls and measure whether a proposed alternative actually changes program behavior before attributing gains to the gate.
+
+\section*{Impact Statement}
+
+Population search can increase the computational cost of software development and produce changes that satisfy incomplete tests while introducing regressions. For repository use, agents should execute in isolated environments with limited privileges and explicit cost limits. Maintainers should review the selected patch and run independent regression tests before integration. Exhaustive verification in the sorting study covers the specified ordering property only.
+
+\section*{AI Disclosure Statement}
+
+OpenAI Codex assisted in revising the original DPSO manuscript, developing the normalized and discrete updates, deriving proofs, identifying related work and designing the experiments. It wrote and ran the evaluation scripts, checked the results, and drafted the text, figure and tables. The program search agents used explicit edit rules and deterministic tests. This draft awaits independent author review of the mathematics, experiments, citations and conclusions.
+
+\bibliography{references}
+\bibliographystyle{icml2027}
+\clearpage
+\appendix
+\onecolumn
+\section{Checking the Stability Certificate}
+\label{app:certificate}
+
+Write $P=\left(\begin{smallmatrix}a&b\\b&d_0\end{smallmatrix}\right)$ and $s=a+2b+d_0$. Expanding the quadratic form in Theorem~\ref{thm:terminal} gives
+\[
+ \E[A_\phi^\top P A_\phi]=
+ \begin{pmatrix}
+ a-2(a+b)c+7sc^2/6 & \omega(a+b-sc)\\
+ \omega(a+b-sc)&\omega^2s
+ \end{pmatrix}.
+\]
+For the displayed decimal coefficients, $P$ has trace $60.298$ and both $P-11I$ and $49I-P$ have positive leading principal minors. Subtracting the expectation from $P$ gives diagonal entries in $(0.9999,1.0000)$ and $(1.0002,1.0003)$, respectively, and off-diagonal magnitude below $0.00022$. Diagonal dominance after subtracting $0.99 I$ proves the claimed inequality. The constants provide a conservative bound. The proof treats the attractor as fixed by construction. Conditioning a realized swarm on never improving its record could change the distribution of its random draws and would not justify the same proof.
+
+\section{Reproduction Details}
+\label{app:repro}
+
+\subsection{Continuous Search}
+
+The baseline implementation and objective definitions follow \citet{dpso}.
+\ificmlshowauthors
+We used the \href{https://github.com/Kleyt0n/dpso}{DPSO repository} at revision \texttt{9607d45}.
+\fi
+We used JAX 0.9.1 on CPU with 64-bit arithmetic enabled. For each setting, split \texttt{jax.random.key(42)} into 30 run keys. Split each run key into an initialization key and an iteration key. Split the latter into 1,000 keys. Use the first child of a two-way initialization split for the uniform positions and zero the velocities. Split each iteration key three ways for the two $40\times d$ matrices and the $40\times1$ column of uniforms. Reuse this stream across methods and settings. The 30 runs within a setting are the replication units. Comparisons across functions or dimensions are dependent.
+
+For exact implementation details, we used the translated normalized coordinate $y=x/W$ on $[\ell/W,u/W]$, evaluated $f(Wy)$ and called the repository's \texttt{dpso\_step} with its default bandwidth rule and $\texttt{c3}=\eta h_t$ inside a compiled scan. This coordinate differs from $z$ by a constant shift. The PSO control also takes the three-key path, with zero modulation. Store the incumbent objective after each update and take the median over run keys. All 16,200 recorded histories were checked for finite values and nonincreasing incumbent scores.
+
+\subsection{Discrete Search and a Verifiable Program}
+
+Use NumPy 2.4.3 with \texttt{default\_rng(42)} reset for each policy and task. Enumerate wire pairs lexicographically starting at zero. Draw a $512\times8\times L$ integer array uniformly from $\{0,\ldots,K-1\}$ for the initial programs. At each round draw five $512\times8$ arrays of independent uniforms in one call, then a fresh integer array of the initial shape. The five arrays determine the slot, whether to start from $g$ (below $1/2$), whether to write a uniform instruction (below $1/4$), whether to intervene (below $\lambda_i$), and the index among sorted allowed alternatives. Convert a uniform $r$ to an index among $k$ choices by $\lfloor kr\rfloor$. Use the first slot of the fresh array for uniform instructions or the whole array for fresh programs. For shuffling, sort eight independent uniforms per run at each round from a separate generator seeded with 43 and permute the weights by the resulting indices. Equal-score personal replacements are simultaneous. A strictly better global candidate wins with ties broken by lowest index.
+
+For five wires and nine instructions, run index 5 of the fixed divergence gate first reached zero errors in round 45. Its program, read from left to right, is
+\[
+ (3,4),\ (1,4),\ (1,2),\ (0,2),\ (0,3),\ (1,3),\ (2,4),\ (0,1),\ (2,3).
+\]
+For example, the first two instructions move the largest of wires 1, 3 and 4 to wire 4. We evaluated programs with binary inputs packed into machine words, applying bitwise AND and OR at each comparator. An independent check replayed each of the 20,480 final programs on explicit binary arrays and matched every recorded failure count.
+\clearpage
+\section{Full Numerical Results}\label{app:full}
+\subsection{10 Dimensions}
+\begin{table}[H]
+\caption{Median incumbent objective after 1,000 steps in $d=10$. Each column uses the same 30 initial swarms. The last column compares scaled DPSO with decay against PSO in paired runs, counting wins, ties and losses in that order.}
+\centering
+\small
+\renewcommand{\arraystretch}{1.23}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\toprule
+Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
+\midrule
+Sphere & $[-5.12,5.12]$ & $4.54\!\times\!10^{-51}$ & 0.0105 & $2.04\!\times\!10^{-8}$ & 0.0102 & $2.18\!\times\!10^{-8}$ & 0/0/30 \\
+Rosenbrock & $[-5,10]$ & 0.496 & 8.26 & 4.08 & 9.62 & 4.26 & 6/0/24 \\
+SumSquares & $[-10,10]$ & $3.59\!\times\!10^{-50}$ & 0.0459 & $1.18\!\times\!10^{-7}$ & 0.172 & $3.17\!\times\!10^{-7}$ & 0/0/30 \\
+Schwefel2.22 & $[-10,10]$ & $1.08\!\times\!10^{-26}$ & 0.228 & 0.000322 & 0.44 & 0.000551 & 0/0/30 \\
+Schwefel1.2 & $[-100,100]$ & $1.54\!\times\!10^{-22}$ & 0.0288 & $1.1\!\times\!10^{-6}$ & 8.09 & 0.000444 & 0/0/30 \\
+Schwefel2.21 & $[-100,100]$ & $3.52\!\times\!10^{-18}$ & 0.0755 & 0.000171 & 1.41 & 0.00387 & 0/0/30 \\
+Schwefel2.20 & $[-100,100]$ & $1.06\!\times\!10^{-25}$ & 0.224 & 0.000341 & 4.7 & 0.006 & 0/0/30 \\
+Schwefel2.23 & $[-10,10]$ & $6.96\!\times\!10^{-201}$ & $1.88\!\times\!10^{-12}$ & $4.63\!\times\!10^{-39}$ & $5.6\!\times\!10^{-9}$ & $1.68\!\times\!10^{-35}$ & 0/0/30 \\
+DixonPrice & $[-10,10]$ & 0.667 & 0.704 & 0.667 & 0.831 & 0.667 & 1/0/29 \\
+Zakharov & $[-5,10]$ & $5.88\!\times\!10^{-30}$ & 0.0347 & $4.75\!\times\!10^{-7}$ & 0.0696 & $1.2\!\times\!10^{-6}$ & 0/0/30 \\
+Rot. ellipsoid & $[-65.536,65.536]$ & $2.44\!\times\!10^{-48}$ & 0.0382 & $1.13\!\times\!10^{-7}$ & 8.24 & $1.57\!\times\!10^{-5}$ & 0/0/30 \\
+SumDiffPowers & $[-1,1]$ & $2.6\!\times\!10^{-86}$ & $2.53\!\times\!10^{-7}$ & $3.34\!\times\!10^{-25}$ & $5.27\!\times\!10^{-13}$ & $1.54\!\times\!10^{-31}$ & 0/0/30 \\
+ChungReynolds & $[-100,100]$ & $3.07\!\times\!10^{-96}$ & 0.00011 & $7.82\!\times\!10^{-16}$ & 15 & $6.93\!\times\!10^{-11}$ & 0/0/30 \\
+Quartic & $[-1.28,1.28]$ & $2.06\!\times\!10^{-94}$ & 0.000169 & $1.43\!\times\!10^{-15}$ & $7.04\!\times\!10^{-7}$ & $6.33\!\times\!10^{-18}$ & 0/0/30 \\
+Cigar & $[-100,100]$ & $7.23\!\times\!10^{-43}$ & 8.34 & 0.000102 & $2.86\!\times\!10^{5}$ & 0.0482 & 1/0/29 \\
+\midrule
+Rastrigin & $[-5.12,5.12]$ & 7.46 & 4.15 & 0.995 & 4.49 & 1.99 & 27/0/3 \\
+Ackley & $[-32.768,32.768]$ & 0 & 0.17 & 0.000189 & 1.89 & 0.00123 & 0/0/30 \\
+Griewank & $[-600,600]$ & 0.0652 & 0.0806 & 0.0701 & 0.907 & 0.0668 & 14/0/16 \\
+Schwefel & $[-500,500]$ & $1.04\!\times\!10^{3}$ & 987 & 977 & 603 & 533 & 28/0/2 \\
+Levy & $[-10,10]$ & $1.5\!\times\!10^{-32}$ & 0.0043 & $7.45\!\times\!10^{-9}$ & 0.0184 & $2.92\!\times\!10^{-8}$ & 0/0/30 \\
+Bohachevsky & $[-100,100]$ & 0 & 0.31 & $7.71\!\times\!10^{-7}$ & 17.8 & 0.000349 & 3/0/27 \\
+Salomon & $[-100,100]$ & 0.0999 & 0.0999 & 0.0999 & 0.4 & 0.0999 & 12/0/18 \\
+Alpine1 & $[-10,10]$ & $9.69\!\times\!10^{-16}$ & 0.0146 & $4.4\!\times\!10^{-5}$ & 0.0452 & $8.13\!\times\!10^{-5}$ & 0/0/30 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & 0.000637 & 0.000587 & 0.000566 & 0.000596 & 0.000566 & 12/0/18 \\
+Qing & $[-500,500]$ & $4.65\!\times\!10^{-30}$ & 0.097 & $4.26\!\times\!10^{-7}$ & $2.59\!\times\!10^{3}$ & 0.00622 & 0/0/30 \\
+Pathological & $[-100,100]$ & 1.51 & 1.55 & 1.5 & 1.99 & 1.53 & 14/0/16 \\
+SchafferF6 & $[-100,100]$ & 0.506 & 0.238 & 0.432 & 0.863 & 0.209 & 18/0/12 \\
+Wavy & $[-\pi,\pi]$ & 0.137 & 0.068 & $2.67\!\times\!10^{-7}$ & 0.0351 & 0.0178 & 27/0/3 \\
+Weierstrass & $[-0.5,0.5]$ & 0 & 4.17 & 0.0772 & 1.06 & 0.0187 & 6/0/24 \\
+Pinter & $[-10,10]$ & $1.55\!\times\!10^{-46}$ & 1.94 & $8.41\!\times\!10^{-6}$ & 6.65 & $1.8\!\times\!10^{-5}$ & 8/0/22 \\
+StretchedV & $[-10,10]$ & 1.1 & 1.28 & 0.967 & 1.42 & 1.01 & 17/0/13 \\
+HappyCat & $[-2,2]$ & 0.203 & 0.201 & 0.176 & 0.208 & 0.193 & 21/0/9 \\
+HGBat & $[-2,2]$ & 0.292 & 0.199 & 0.18 & 0.183 & 0.204 & 22/0/8 \\
+Whitley & $[-10.24,10.24]$ & 31.8 & 49 & 14 & 65.2 & 13 & 21/0/9 \\
+Exponential & $[-1,1]$ & 0 & 0.00532 & $9.63\!\times\!10^{-9}$ & 0.000194 & $4.16\!\times\!10^{-10}$ & 0/0/30 \\
+CosineMixture & $[-1,1]$ & $2.33\!\times\!10^{-52}$ & 0.116 & $2.93\!\times\!10^{-7}$ & 0.00582 & $9.83\!\times\!10^{-9}$ & 5/0/25 \\
+\bottomrule
+\end{tabular*}
+
+\medskip
+\begin{minipage}{\textwidth}
+\small
+Bounds apply to each coordinate. The horizontal rule separates the 15 nominally unimodal functions from the 21 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
+\end{minipage}
+\end{table}
+\clearpage
+\subsection{30 Dimensions}
+\begin{table}[H]
+\caption{Median incumbent objective after 1,000 steps in $d=30$. Each column uses the same 30 initial swarms. The last column compares scaled DPSO with decay against PSO in paired runs, counting wins, ties and losses in that order.}
+\centering
+\small
+\renewcommand{\arraystretch}{1.23}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\toprule
+Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
+\midrule
+Sphere & $[-5.12,5.12]$ & $1.97\!\times\!10^{-19}$ & 0.111 & $4.03\!\times\!10^{-6}$ & 0.139 & $3.97\!\times\!10^{-6}$ & 0/0/30 \\
+Rosenbrock & $[-5,10]$ & 22.9 & 98.7 & 50.3 & 124 & 26.4 & 9/0/21 \\
+SumSquares & $[-10,10]$ & $2.31\!\times\!10^{-17}$ & 1.03 & $2.87\!\times\!10^{-5}$ & 4.38 & 0.000162 & 0/0/30 \\
+Schwefel2.22 & $[-10,10]$ & $8.72\!\times\!10^{-6}$ & 1.35 & 0.00587 & 2.5 & 0.0118 & 4/0/26 \\
+Schwefel1.2 & $[-100,100]$ & 10.4 & 25.4 & 10.2 & 798 & 48.3 & 2/0/28 \\
+Schwefel2.21 & $[-100,100]$ & 0.701 & 0.743 & 0.5 & 5.15 & 0.742 & 16/0/14 \\
+Schwefel2.20 & $[-100,100]$ & 0.000105 & 1.22 & 0.00581 & 24.4 & 0.116 & 1/0/29 \\
+Schwefel2.23 & $[-10,10]$ & $1.17\!\times\!10^{-43}$ & $2.22\!\times\!10^{-7}$ & $8.87\!\times\!10^{-24}$ & 0.000291 & $1.17\!\times\!10^{-20}$ & 0/0/30 \\
+DixonPrice & $[-10,10]$ & 0.667 & 4.82 & 0.667 & 10.7 & 0.668 & 1/0/29 \\
+Zakharov & $[-5,10]$ & 25.4 & 27.8 & 26.7 & 40.2 & 26.4 & 12/0/18 \\
+Rot. ellipsoid & $[-65.536,65.536]$ & $4.65\!\times\!10^{-16}$ & 1.16 & $3.98\!\times\!10^{-5}$ & 193 & 0.00771 & 0/0/30 \\
+SumDiffPowers & $[-1,1]$ & $9.07\!\times\!10^{-50}$ & $2.36\!\times\!10^{-12}$ & $1.08\!\times\!10^{-32}$ & $3.38\!\times\!10^{-24}$ & $2.56\!\times\!10^{-43}$ & 1/0/29 \\
+ChungReynolds & $[-100,100]$ & $5.7\!\times\!10^{-33}$ & 0.0171 & $1.39\!\times\!10^{-11}$ & $2.81\!\times\!10^{3}$ & $2.3\!\times\!10^{-6}$ & 0/0/30 \\
+Quartic & $[-1.28,1.28]$ & $6.71\!\times\!10^{-32}$ & 0.0135 & $2.17\!\times\!10^{-10}$ & 0.000118 & $1.03\!\times\!10^{-12}$ & 0/0/30 \\
+Cigar & $[-100,100]$ & $1.43\!\times\!10^{-10}$ & 375 & 0.0292 & $1.93\!\times\!10^{7}$ & 60 & 1/0/29 \\
+\midrule
+Rastrigin & $[-5.12,5.12]$ & 55.2 & 50.6 & 37.8 & 50.8 & 39.3 & 22/0/8 \\
+Ackley & $[-32.768,32.768]$ & 1.42 & 0.457 & 0.00152 & 3.16 & 0.00998 & 26/0/4 \\
+Griewank & $[-600,600]$ & 0.0135 & 0.0203 & 0.0172 & 1.48 & 0.0102 & 15/0/15 \\
+Schwefel & $[-500,500]$ & $4.9\!\times\!10^{3}$ & $4.99\!\times\!10^{3}$ & $4.95\!\times\!10^{3}$ & $2.46\!\times\!10^{3}$ & $3.22\!\times\!10^{3}$ & 30/0/0 \\
+Levy & $[-10,10]$ & 4.08 & 1.82 & 3.46 & 0.381 & 2.4 & 17/0/13 \\
+Bohachevsky & $[-100,100]$ & 4.2 & 3.24 & 0.000212 & 159 & 0.1 & 29/0/1 \\
+Salomon & $[-100,100]$ & 0.5 & 0.303 & 0.4 & 1.11 & 0.35 & 25/0/5 \\
+Alpine1 & $[-10,10]$ & $3.1\!\times\!10^{-7}$ & 0.293 & 0.000751 & 0.952 & 0.00174 & 1/0/29 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & $6.56\!\times\!10^{-12}$ & $9.37\!\times\!10^{-12}$ & $7.15\!\times\!10^{-12}$ & $1.06\!\times\!10^{-11}$ & $6.91\!\times\!10^{-12}$ & 13/0/17 \\
+Qing & $[-500,500]$ & $9.3\!\times\!10^{-13}$ & 2.98 & 0.000139 & $2.33\!\times\!10^{5}$ & 3.12 & 0/0/30 \\
+Pathological & $[-100,100]$ & 8.77 & 8.38 & 9.02 & 10.1 & 9.12 & 13/0/17 \\
+SchafferF6 & $[-100,100]$ & 8.14 & 7.59 & 7.94 & 7.95 & 6.83 & 23/0/7 \\
+Wavy & $[-\pi,\pi]$ & 0.285 & 0.27 & 0.199 & 0.225 & 0.178 & 30/0/0 \\
+Weierstrass & $[-0.5,0.5]$ & 5.74 & 17 & 0.85 & 4.62 & 0.205 & 30/0/0 \\
+Pinter & $[-10,10]$ & $1.43\!\times\!10^{3}$ & 787 & 876 & 467 & 858 & 20/0/10 \\
+StretchedV & $[-10,10]$ & 5.68 & 6.53 & 5.24 & 7.68 & 5.5 & 21/0/9 \\
+HappyCat & $[-2,2]$ & 0.677 & 0.695 & 0.654 & 0.691 & 0.644 & 14/0/16 \\
+HGBat & $[-2,2]$ & 0.369 & 0.373 & 0.342 & 0.348 & 0.357 & 14/0/16 \\
+Whitley & $[-10.24,10.24]$ & 423 & 633 & 278 & 787 & 375 & 22/0/8 \\
+Exponential & $[-1,1]$ & $2.22\!\times\!10^{-16}$ & 0.042 & $2.07\!\times\!10^{-6}$ & 0.00265 & $7.58\!\times\!10^{-8}$ & 0/0/30 \\
+CosineMixture & $[-1,1]$ & 0.665 & 0.789 & $4.76\!\times\!10^{-5}$ & 0.0737 & $2.91\!\times\!10^{-6}$ & 30/0/0 \\
+\bottomrule
+\end{tabular*}
+
+\medskip
+\begin{minipage}{\textwidth}
+\small
+Bounds apply to each coordinate. The horizontal rule separates the 15 nominally unimodal functions from the 21 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
+\end{minipage}
+\end{table}
+\clearpage
+\subsection{50 Dimensions}
+\begin{table}[H]
+\caption{Median incumbent objective after 1,000 steps in $d=50$. Each column uses the same 30 initial swarms. The last column compares scaled DPSO with decay against PSO in paired runs, counting wins, ties and losses in that order.}
+\centering
+\small
+\renewcommand{\arraystretch}{1.23}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\toprule
+Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
+\midrule
+Sphere & $[-5.12,5.12]$ & $6.35\!\times\!10^{-8}$ & 0.375 & 0.000103 & 0.386 & $7.86\!\times\!10^{-5}$ & 0/0/30 \\
+Rosenbrock & $[-5,10]$ & 96.2 & 275 & 102 & 362 & 99.4 & 10/0/20 \\
+SumSquares & $[-10,10]$ & $7.43\!\times\!10^{-6}$ & 5.17 & 0.0015 & 19 & 0.00507 & 5/0/25 \\
+Schwefel2.22 & $[-10,10]$ & 0.223 & 2.73 & 0.0318 & 6.83 & 0.0813 & 14/0/16 \\
+Schwefel1.2 & $[-100,100]$ & $1.71\!\times\!10^{3}$ & $2.13\!\times\!10^{3}$ & $2\!\times\!10^{3}$ & $7.12\!\times\!10^{3}$ & $2.59\!\times\!10^{3}$ & 4/0/26 \\
+Schwefel2.21 & $[-100,100]$ & 11.9 & 12.9 & 12 & 13.5 & 12.3 & 17/0/13 \\
+Schwefel2.20 & $[-100,100]$ & 1.02 & 2.81 & 0.041 & 49.9 & 0.54 & 18/0/12 \\
+Schwefel2.23 & $[-10,10]$ & $3.55\!\times\!10^{-16}$ & $7.93\!\times\!10^{-5}$ & $2.13\!\times\!10^{-14}$ & 0.0183 & $5.84\!\times\!10^{-12}$ & 1/0/29 \\
+DixonPrice & $[-10,10]$ & 5.93 & 20.8 & 4.62 & 55.3 & 4.57 & 14/0/16 \\
+Zakharov & $[-5,10]$ & 263 & 275 & 283 & 286 & 262 & 18/0/12 \\
+Rot. ellipsoid & $[-65.536,65.536]$ & 0.000413 & 5.22 & 0.00201 & 837 & 0.241 & 4/0/26 \\
+SumDiffPowers & $[-1,1]$ & $3.51\!\times\!10^{-33}$ & $8.77\!\times\!10^{-15}$ & $3.94\!\times\!10^{-29}$ & $1.41\!\times\!10^{-26}$ & $3.21\!\times\!10^{-33}$ & 14/0/16 \\
+ChungReynolds & $[-100,100]$ & $5.97\!\times\!10^{-10}$ & 0.202 & $7.14\!\times\!10^{-9}$ & $2.17\!\times\!10^{4}$ & 0.000898 & 0/0/30 \\
+Quartic & $[-1.28,1.28]$ & $1.2\!\times\!10^{-15}$ & 0.0948 & $1.68\!\times\!10^{-7}$ & 0.00113 & $6.88\!\times\!10^{-10}$ & 0/0/30 \\
+Cigar & $[-100,100]$ & 166 & $4.32\!\times\!10^{3}$ & 25.8 & $8.82\!\times\!10^{7}$ & $2.45\!\times\!10^{4}$ & 5/0/25 \\
+\midrule
+Rastrigin & $[-5.12,5.12]$ & 125 & 141 & 95.9 & 130 & 102 & 26/0/4 \\
+Ackley & $[-32.768,32.768]$ & 3.35 & 0.7 & 1.32 & 3.7 & 0.0404 & 30/0/0 \\
+Griewank & $[-600,600]$ & 0.0479 & 0.0375 & 0.00372 & 2.33 & 0.0389 & 14/0/16 \\
+Schwefel & $[-500,500]$ & $8.48\!\times\!10^{3}$ & $8.64\!\times\!10^{3}$ & $8.65\!\times\!10^{3}$ & $5.87\!\times\!10^{3}$ & $6.58\!\times\!10^{3}$ & 30/0/0 \\
+Levy & $[-10,10]$ & 15.8 & 10.6 & 12.7 & 10.2 & 10.3 & 23/0/7 \\
+Bohachevsky & $[-100,100]$ & 11.5 & 9.78 & 2.11 & 441 & 6.17 & 27/0/3 \\
+Salomon & $[-100,100]$ & 0.9 & 0.8 & 0.95 & 1.92 & 0.8 & 22/0/8 \\
+Alpine1 & $[-10,10]$ & 0.0251 & 0.951 & 0.00503 & 2.8 & 0.0112 & 21/0/9 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & $2.32\!\times\!10^{-20}$ & $6.59\!\times\!10^{-20}$ & $2.3\!\times\!10^{-20}$ & $9.36\!\times\!10^{-20}$ & $2.33\!\times\!10^{-20}$ & 11/0/19 \\
+Qing & $[-500,500]$ & 0.0818 & 21 & 0.0176 & $1.59\!\times\!10^{6}$ & 89.9 & 0/0/30 \\
+Pathological & $[-100,100]$ & 17.5 & 17.8 & 17.8 & 19 & 18.2 & 11/0/19 \\
+SchafferF6 & $[-100,100]$ & 16.6 & 15.9 & 16.5 & 16.7 & 15.7 & 20/0/10 \\
+Wavy & $[-\pi,\pi]$ & 0.364 & 0.359 & 0.259 & 0.309 & 0.263 & 30/0/0 \\
+Weierstrass & $[-0.5,0.5]$ & 14.7 & 30.5 & 2.65 & 9.59 & 5.02 & 30/0/0 \\
+Pinter & $[-10,10]$ & $6\!\times\!10^{3}$ & $4.08\!\times\!10^{3}$ & $4.6\!\times\!10^{3}$ & $3.55\!\times\!10^{3}$ & $3.67\!\times\!10^{3}$ & 24/0/6 \\
+StretchedV & $[-10,10]$ & 10.2 & 12.6 & 10.2 & 14.6 & 9.86 & 18/0/12 \\
+HappyCat & $[-2,2]$ & 0.839 & 0.853 & 0.858 & 0.889 & 0.869 & 11/0/19 \\
+HGBat & $[-2,2]$ & 0.791 & 0.423 & 0.424 & 0.798 & 0.716 & 18/0/12 \\
+Whitley & $[-10.24,10.24]$ & $1.39\!\times\!10^{3}$ & $2.01\!\times\!10^{3}$ & $1.09\!\times\!10^{3}$ & $2.46\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & 27/0/3 \\
+Exponential & $[-1,1]$ & $1.21\!\times\!10^{-9}$ & 0.1 & $4.06\!\times\!10^{-5}$ & 0.00734 & $1.5\!\times\!10^{-6}$ & 0/0/30 \\
+CosineMixture & $[-1,1]$ & 1.63 & 1.76 & 0.00142 & 0.279 & 0.443 & 30/0/0 \\
+\bottomrule
+\end{tabular*}
+
+\medskip
+\begin{minipage}{\textwidth}
+\small
+Bounds apply to each coordinate. The horizontal rule separates the 15 nominally unimodal functions from the 21 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
+\end{minipage}
+\end{table}
+\end{document}
