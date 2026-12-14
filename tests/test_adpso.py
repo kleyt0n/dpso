@@ -21,6 +21,19 @@ class AdaptiveTests(unittest.TestCase):
         np.testing.assert_allclose(history, expected)
         np.testing.assert_allclose(state.positions, reference.positions)
 
+    def test_restart_uses_distinct_selection_and_proposal_draws(self):
+        cfg = ADPSOConfig(24, 3, 2, patience=1, exploration=1.0, beta=1e6)
+        state, _ = adpso_run(cfg, lambda x: jnp.array(1.0), *self.keys)
+        last_step = jax.random.split(self.keys[1], cfg.max_iters)[-1]
+        keys = jax.random.split(last_step, 10)
+        actions = jax.random.randint(keys[8], (24,), 0, 5)
+        slots = jax.random.randint(keys[5], (24,), 0, 3)
+        resets = jax.random.uniform(keys[6], (24, 1), minval=cfg.lb, maxval=cfg.ub)
+        rows = jnp.where(actions == 4)[0]
+        self.assertGreater(rows.size, 0)
+        np.testing.assert_allclose(state.positions[rows, slots[rows]], resets[rows, 0], atol=1e-6)
+        np.testing.assert_array_equal(state.velocities[rows, slots[rows]], 0)
+
     def test_stalled_swarm_explores_without_losing_incumbent(self):
         cfg = ADPSOConfig(12, 3, 20, lb=3.0, ub=4.0, patience=2, c3=0)
         objective = lambda x: jnp.array(1.0)

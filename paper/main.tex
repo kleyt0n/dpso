@@ -37,7 +37,7 @@
 A swarm that concentrates around a promising point may miss better basins. Repelling particles from the leader can help them explore, but persistent repulsion can also limit the precision of the final solution.
 We introduce divergence-guided particle swarm optimization (DPSO), which weights repulsion by the similarity of personal and global records. We normalize the step by the search bounds and reduce it quadratically over the evaluation budget.
 We prove invariance to changes of units and bound the contribution of repulsion to terminal root mean square error in an unclipped model with a fixed attractor.
-Across 36 functions in 10, 30 and 50 dimensions, scaled DPSO with decay achieves a lower median objective than PSO in 41 of 63 multimodal settings and 5 of 45 nominally unimodal settings. In a second experiment we reserve 10,000 of 40,040 evaluations for local refinement. Refined DPSO beats standard PSO in 85 of 108 settings. Giving both methods the same refinement yields 57 DPSO wins, 16 ties and 35 losses. The advantage concentrates on multimodal functions.
+Across 36 functions in 10, 30 and 50 dimensions, scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 multimodal settings and 5 of 48 nominally unimodal settings. In a second experiment we reserve 10,000 of 40,040 evaluations for local refinement. Refined DPSO beats standard PSO in 85 of 108 settings. Giving both methods the same refinement yields 57 DPSO wins, 16 ties and 35 losses. The advantage concentrates on multimodal functions.
 \end{abstract}
 
 \section{Introduction}
@@ -176,7 +176,7 @@ The result bounds root mean square distance to the fixed point, which can be sub
 \label{sec:experiments}
 
 \paragraph{Design.}
-We evaluate DPSO on 36 functions drawn from standard benchmark families \citep{jamil2013literature}. Our benchmark registry groups 15 functions as nominally unimodal and 21 as multimodal. These labels are descriptive groupings, not assertions about every stationary point. We use $d\in\{10,30,50\}$ and 30 paired runs per function and dimension. Each run uses 40 particles and 1,000 iterations, or 40,040 objective evaluations including initialization. We fix $\omega=0.7298$, $c_1=c_2=1.49618$, $\nu=0.2$, $\beta=0.1$ and $\epsilon=10^{-9}$ in normalized coordinates.
+We evaluate DPSO on 36 functions drawn from standard benchmark families \citep{jamil2013literature}. Our benchmark registry groups 16 functions as nominally unimodal and 20 as multimodal. Exponential belongs to the first group because $1-\exp(-\|x\|^2/2)$ increases strictly with distance from the origin. The labels describe benchmark families. We use $d\in\{10,30,50\}$ and 30 paired runs per function and dimension. Each run uses 40 particles and 1,000 iterations, or 40,040 objective evaluations including initialization. We fix $\omega=0.7298$, $c_1=c_2=1.49618$, $\nu=0.2$, $\beta=0.1$ and $\epsilon=10^{-9}$ in normalized coordinates.
 
 \paragraph{Factorial comparison.}
 All boxes in the registry have a common width $W$ across their coordinates. We compare PSO ($\eta=0$) to four DPSO conditions. \emph{Fixed} uses $\eta=1/W$ and $h_t=1$, giving a constant physical amplitude of one. \emph{Decay} changes only $h_t$ to the quadratic schedule. \emph{Scaled} sets $\eta=0.1$ and $h_t=1$. \emph{Scaled + decay} combines both changes. The two amplitude rules coincide on a box of width ten. We hold the scaled coefficient at $0.1$ across functions. All methods use the same normalized regularizer and random draws. We use double precision and report the median incumbent objective over the 30 runs.
@@ -245,7 +245,7 @@ All boxes in the registry have a common width $W$ across their coordinates. We c
 \toprule
 & \multicolumn{2}{c}{Step 100} & \multicolumn{2}{c}{Step 1,000}\\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
-Amplitude policy & Uni./45 & Multi./63 & Uni./45 & Multi./63\\
+Amplitude policy & Uni./48 & Multi./60 & Uni./48 & Multi./60\\
 \midrule
 Fixed & 9 & \textbf{16} & 0 & 25\\
 Decay & \textbf{12} & 14 & \textbf{6} & 39\\
@@ -258,7 +258,7 @@ Scaled + decay & 1 & 12 & 5 & \textbf{41}\\
 \subsection{Results}
 
 \paragraph{Decay accounts for most of the improvement.}
-At the final budget, adding decay lowers the median objective relative to the corresponding constant schedule in 93 of 108 settings for unit physical amplitude and 99 of 108 for the scaled amplitude. Relative to PSO, the combined method wins on 41 of 63 multimodal settings and only 5 of 45 nominally unimodal settings (Table~\ref{tab:wins}). For the multimodal group, the combined method wins in 9 of 21 cases at $d=10$ and 16 of 21 at each higher dimension. Appendix~\ref{app:full} reports all comparisons, including paired win counts. A lower median need not imply that a majority of paired runs improve.
+At the final budget, adding decay lowers the median objective relative to the corresponding constant schedule in 93 of 108 settings for unit physical amplitude and 99 of 108 for the scaled amplitude. Relative to PSO, the combined method wins on 41 of 60 multimodal settings and only 5 of 48 nominally unimodal settings (Table~\ref{tab:wins}). For the multimodal group, the combined method wins in 9 of 20 cases at $d=10$ and 16 of 20 at each higher dimension. Appendix~\ref{app:full} reports all comparisons, including paired win counts. A lower median need not imply that a majority of paired runs improve.
 
 \paragraph{The available budget changes the choice.}
 On 30-dimensional Rastrigin at step 100, PSO reaches a median of 81.36 and scaled DPSO with decay reaches 122.94. By step 1,000, the corresponding medians and interquartile ranges are $55.22$ $[46.02,70.14]$ and $39.31$ $[31.34,49.25]$. The combined method wins 22 of 30 pairs. On 30-dimensional Ackley it wins 26 pairs, with a median of $0.00998$ against $1.42$ for PSO. Figure~\ref{fig:curves} shows the crossover for both objectives. Step 100 is a checkpoint of a schedule designed for 1,000 steps. Restarting with $T=100$ would produce a different trajectory.
@@ -280,16 +280,16 @@ The Sphere results suggest a direct test. What happens if the swarm hands its be
 \toprule
 Comparison & Uni. & Multi. & All \\
 \midrule
-D vs. P & 6/0/\textbf{39} & \textbf{41}/0/22 & 47/0/\textbf{61} \\
-D+ vs. D & \textbf{39}/0/6 & \textbf{47}/0/16 & \textbf{86}/0/22 \\
-P+ vs. P & \textbf{30}/1/14 & \textbf{52}/8/3 & \textbf{82}/9/17 \\
-D+ vs. P & \textbf{30}/1/14 & \textbf{55}/6/2 & \textbf{85}/7/16 \\
-D+ vs. P+ & 14/3/\textbf{28} & \textbf{43}/13/7 & \textbf{57}/16/35 \\
+D vs. P & 6/0/\textbf{42} & \textbf{41}/0/19 & 47/0/\textbf{61} \\
+D+ vs. D & \textbf{42}/0/6 & \textbf{44}/0/16 & \textbf{86}/0/22 \\
+P+ vs. P & \textbf{32}/2/14 & \textbf{50}/7/3 & \textbf{82}/9/17 \\
+D+ vs. P & \textbf{32}/2/14 & \textbf{53}/5/2 & \textbf{85}/7/16 \\
+D+ vs. P+ & 14/6/\textbf{28} & \textbf{43}/10/7 & \textbf{57}/16/35 \\
 \bottomrule
 \end{tabular*}
 \end{table}
 
-Table~\ref{tab:refinement} shows why the choice of control matters. Refined DPSO wins 85 settings against standard PSO, but refinement alone also improves PSO in 82 settings. With both methods refined, DPSO records 57 wins, 16 ties and 35 losses. Its advantage comes from the multimodal group, with 43 wins and 7 losses. On the nominally unimodal group, refined PSO wins twice as often.
+Table~\ref{tab:refinement} shows why the choice of control matters. Refined DPSO wins 85 settings against standard PSO, but refinement alone also improves PSO in 82 settings. With both methods refined, DPSO records 57 wins, 16 ties and 35 losses. Its advantage comes from the multimodal group, with 43 wins, 10 ties and 7 losses. On the nominally unimodal group, refined PSO wins twice as often.
 
 Some comparisons turn on tiny differences. Counting medians $a,b$ as tied whenever $|a-b|\le 10^{-10}\max(1,|a|,|b|)$ changes the comparison between the two hybrids to 41 wins, 55 ties and 12 losses for DPSO. Across 2,000 paired bootstrap resamples of run indices, the central 95\% range of the exact win count minus the loss count is 8 to 30. This measures sensitivity to run selection on the same functions.
 
@@ -331,16 +331,16 @@ For the displayed decimal coefficients, $P$ has trace $60.298$ and both $P-11I$ 
 \label{app:repro}
 
 \ificmlshowauthors
-The baseline implementation and objective definitions are available in the \href{https://github.com/Kleyt0n/dpso}{DPSO repository} at revision \texttt{9607d45}.
+The \href{https://github.com/Kleyt0n/dpso}{DPSO repository} includes the objective definitions and both experiment runners.
 \fi
-We used JAX 0.9.1 on CPU with 64-bit arithmetic enabled. For each setting, split \texttt{jax.random.key(42)} into 30 run keys. Split each run key into an initialization key and an iteration key. Split the latter into 1,000 keys. Use the first child of a two-way initialization split for the uniform positions and zero the velocities. Split each iteration key three ways for the two $40\times d$ matrices and the $40\times1$ column of uniforms. Reuse this stream across methods and settings. The 30 runs within a setting are the replication units. Comparisons across functions or dimensions are dependent.
+Run \texttt{uv run python -m experiments.factorial} from the repository root to save the five histories for each setting and print the subgroup counts in Table~\ref{tab:wins}. The checkpoint at step 100 uses the hundredth update of the full run. We used JAX 0.9.1 on CPU with 64-bit arithmetic enabled. For each setting, split \texttt{jax.random.key(42)} into 30 run keys. Split each run key into an initialization key and an iteration key. Split the latter into 1,000 keys. Use the first child of a two-way initialization split for the uniform positions and zero the velocities. Split each iteration key three ways for the two $40\times d$ matrices and the $40\times1$ column of uniforms. Reuse this stream across methods and settings. The 30 runs within a setting are the replication units. Comparisons across functions or dimensions are dependent.
 
 For exact implementation details, we used the translated normalized coordinate $y=x/W$ on $[\ell/W,u/W]$, evaluated $f(Wy)$ and called the repository's \texttt{dpso\_step} with its default bandwidth rule and $\texttt{c3}=\eta h_t$ inside a compiled scan. This coordinate differs from $z$ by a constant shift. The PSO control also takes the three-key path, with zero modulation. Store the incumbent objective after each update and take the median over run keys. All 16,200 recorded histories were checked for finite values and nonincreasing incumbent scores.
 
 \subsection{Local Refinement Protocol}
 \label{app:refine}
 
-For Section~\ref{sec:refinement}, use master seed 43 and the same key construction, coefficients and normalized boxes as above. The two shorter runs take the first 750 iteration keys. They use $T=750$ in the schedule, so a short DPSO run need not follow the first 750 steps of a long one. Set $B=10{,}000$ and $R=\lfloor B/(2d+1)\rfloor$. Start at the best normalized position $y$ with its cached value $F(y)$, writing $F$ here in the translated coordinates. At round $k=0,\ldots,R-1$ use radius $r=0.05\,(10^{-14})^{k/R}$. Evaluate the $2d$ box projections of $y\pm r e_j$ and let $a_j^\pm$ denote their objective values minus $F(y)$.
+Run \texttt{uv run python -m experiments.refinement} for Section~\ref{sec:refinement}. Use master seed 43 and the same key construction, coefficients and normalized boxes as above. The two shorter runs take the first 750 iteration keys. They use $T=750$ in the schedule, so a short DPSO run need not follow the first 750 steps of a long one. Set $B=10{,}000$ and $R=\lfloor B/(2d+1)\rfloor$. Start at the best normalized position $y$ with its cached value $F(y)$, writing $F$ here in the translated coordinates. At round $k=0,\ldots,R-1$ use radius $r=0.05\,(10^{-14})^{k/R}$. Evaluate the $2d$ box projections of $y\pm r e_j$ and let $a_j^\pm$ denote their objective values minus $F(y)$.
 
 When neither probe on axis $j$ requires clipping and $a_j^++a_j^->0$, fit a parabola through the center and the two probes. Its minimizer restricted to the probe interval gives the displacement
 \[
@@ -378,6 +378,7 @@ SumDiffPowers & $[-1,1]$ & \textbf{\boldmath$2.6\!\times\!10^{-86}$} & $2.53\!\t
 ChungReynolds & $[-100,100]$ & \textbf{\boldmath$3.07\!\times\!10^{-96}$} & 0.00011 & $7.82\!\times\!10^{-16}$ & 15 & $6.93\!\times\!10^{-11}$ & 0/0/30 \\
 Quartic & $[-1.28,1.28]$ & \textbf{\boldmath$2.06\!\times\!10^{-94}$} & 0.000169 & $1.43\!\times\!10^{-15}$ & $7.04\!\times\!10^{-7}$ & $6.33\!\times\!10^{-18}$ & 0/0/30 \\
 Cigar & $[-100,100]$ & \textbf{\boldmath$7.23\!\times\!10^{-43}$} & 8.34 & 0.000102 & $2.86\!\times\!10^{5}$ & 0.0482 & 1/0/29 \\
+Exponential & $[-1,1]$ & \textbf{0} & 0.00532 & $9.63\!\times\!10^{-9}$ & 0.000194 & $4.16\!\times\!10^{-10}$ & 0/0/30 \\
 \midrule
 Rastrigin & $[-5.12,5.12]$ & 7.46 & 4.15 & \textbf{0.995} & 4.49 & 1.99 & 27/0/3 \\
 Ackley & $[-32.768,32.768]$ & \textbf{0} & 0.17 & 0.000189 & 1.89 & 0.00123 & 0/0/30 \\
@@ -398,7 +399,6 @@ StretchedV & $[-10,10]$ & 1.1 & 1.28 & \textbf{0.967} & 1.42 & 1.01 & 17/0/13 \\
 HappyCat & $[-2,2]$ & 0.203 & 0.201 & \textbf{0.176} & 0.208 & 0.193 & 21/0/9 \\
 HGBat & $[-2,2]$ & 0.292 & 0.199 & \textbf{0.18} & 0.183 & 0.204 & 22/0/8 \\
 Whitley & $[-10.24,10.24]$ & 31.8 & 49 & 14 & 65.2 & \textbf{13} & 21/0/9 \\
-Exponential & $[-1,1]$ & \textbf{0} & 0.00532 & $9.63\!\times\!10^{-9}$ & 0.000194 & $4.16\!\times\!10^{-10}$ & 0/0/30 \\
 CosineMixture & $[-1,1]$ & \textbf{\boldmath$2.33\!\times\!10^{-52}$} & 0.116 & $2.93\!\times\!10^{-7}$ & 0.00582 & $9.83\!\times\!10^{-9}$ & 5/0/25 \\
 \bottomrule
 \end{tabular*}
@@ -406,7 +406,7 @@ CosineMixture & $[-1,1]$ & \textbf{\boldmath$2.33\!\times\!10^{-52}$} & 0.116 & 
 \medskip
 \begin{minipage}{\textwidth}
 \small
-Bold marks the lowest unrounded median in each row. Bounds apply to each coordinate. The horizontal rule separates the 15 nominally unimodal functions from the 21 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
+Bold marks the lowest unrounded median in each row. Bounds apply to each coordinate. The horizontal rule separates the 16 nominally unimodal functions from the 20 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
 \end{minipage}
 \end{table}
 \clearpage
@@ -436,6 +436,7 @@ SumDiffPowers & $[-1,1]$ & \textbf{\boldmath$9.07\!\times\!10^{-50}$} & $2.36\!\
 ChungReynolds & $[-100,100]$ & \textbf{\boldmath$5.7\!\times\!10^{-33}$} & 0.0171 & $1.39\!\times\!10^{-11}$ & $2.81\!\times\!10^{3}$ & $2.3\!\times\!10^{-6}$ & 0/0/30 \\
 Quartic & $[-1.28,1.28]$ & \textbf{\boldmath$6.71\!\times\!10^{-32}$} & 0.0135 & $2.17\!\times\!10^{-10}$ & 0.000118 & $1.03\!\times\!10^{-12}$ & 0/0/30 \\
 Cigar & $[-100,100]$ & \textbf{\boldmath$1.43\!\times\!10^{-10}$} & 375 & 0.0292 & $1.93\!\times\!10^{7}$ & 60 & 1/0/29 \\
+Exponential & $[-1,1]$ & \textbf{\boldmath$2.22\!\times\!10^{-16}$} & 0.042 & $2.07\!\times\!10^{-6}$ & 0.00265 & $7.58\!\times\!10^{-8}$ & 0/0/30 \\
 \midrule
 Rastrigin & $[-5.12,5.12]$ & 55.2 & 50.6 & \textbf{37.8} & 50.8 & 39.3 & 22/0/8 \\
 Ackley & $[-32.768,32.768]$ & 1.42 & 0.457 & \textbf{0.00152} & 3.16 & 0.00998 & 26/0/4 \\
@@ -456,7 +457,6 @@ StretchedV & $[-10,10]$ & 5.68 & 6.53 & \textbf{5.24} & 7.68 & 5.5 & 21/0/9 \\
 HappyCat & $[-2,2]$ & 0.677 & 0.695 & 0.654 & 0.691 & \textbf{0.644} & 14/0/16 \\
 HGBat & $[-2,2]$ & 0.369 & 0.373 & \textbf{0.342} & 0.348 & 0.357 & 14/0/16 \\
 Whitley & $[-10.24,10.24]$ & 423 & 633 & \textbf{278} & 787 & 375 & 22/0/8 \\
-Exponential & $[-1,1]$ & \textbf{\boldmath$2.22\!\times\!10^{-16}$} & 0.042 & $2.07\!\times\!10^{-6}$ & 0.00265 & $7.58\!\times\!10^{-8}$ & 0/0/30 \\
 CosineMixture & $[-1,1]$ & 0.665 & 0.789 & $4.76\!\times\!10^{-5}$ & 0.0737 & \textbf{\boldmath$2.91\!\times\!10^{-6}$} & 30/0/0 \\
 \bottomrule
 \end{tabular*}
@@ -464,7 +464,7 @@ CosineMixture & $[-1,1]$ & 0.665 & 0.789 & $4.76\!\times\!10^{-5}$ & 0.0737 & \t
 \medskip
 \begin{minipage}{\textwidth}
 \small
-Bold marks the lowest unrounded median in each row. Bounds apply to each coordinate. The horizontal rule separates the 15 nominally unimodal functions from the 21 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
+Bold marks the lowest unrounded median in each row. Bounds apply to each coordinate. The horizontal rule separates the 16 nominally unimodal functions from the 20 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
 \end{minipage}
 \end{table}
 \clearpage
@@ -494,6 +494,7 @@ SumDiffPowers & $[-1,1]$ & $3.51\!\times\!10^{-33}$ & $8.77\!\times\!10^{-15}$ &
 ChungReynolds & $[-100,100]$ & \textbf{\boldmath$5.97\!\times\!10^{-10}$} & 0.202 & $7.14\!\times\!10^{-9}$ & $2.17\!\times\!10^{4}$ & 0.000898 & 0/0/30 \\
 Quartic & $[-1.28,1.28]$ & \textbf{\boldmath$1.2\!\times\!10^{-15}$} & 0.0948 & $1.68\!\times\!10^{-7}$ & 0.00113 & $6.88\!\times\!10^{-10}$ & 0/0/30 \\
 Cigar & $[-100,100]$ & 166 & $4.32\!\times\!10^{3}$ & \textbf{25.8} & $8.82\!\times\!10^{7}$ & $2.45\!\times\!10^{4}$ & 5/0/25 \\
+Exponential & $[-1,1]$ & \textbf{\boldmath$1.21\!\times\!10^{-9}$} & 0.1 & $4.06\!\times\!10^{-5}$ & 0.00734 & $1.5\!\times\!10^{-6}$ & 0/0/30 \\
 \midrule
 Rastrigin & $[-5.12,5.12]$ & 125 & 141 & \textbf{95.9} & 130 & 102 & 26/0/4 \\
 Ackley & $[-32.768,32.768]$ & 3.35 & 0.7 & 1.32 & 3.7 & \textbf{0.0404} & 30/0/0 \\
@@ -514,7 +515,6 @@ StretchedV & $[-10,10]$ & 10.2 & 12.6 & 10.2 & 14.6 & \textbf{9.86} & 18/0/12 \\
 HappyCat & $[-2,2]$ & \textbf{0.839} & 0.853 & 0.858 & 0.889 & 0.869 & 11/0/19 \\
 HGBat & $[-2,2]$ & 0.791 & \textbf{0.423} & 0.424 & 0.798 & 0.716 & 18/0/12 \\
 Whitley & $[-10.24,10.24]$ & $1.39\!\times\!10^{3}$ & $2.01\!\times\!10^{3}$ & \textbf{\boldmath$1.09\!\times\!10^{3}$} & $2.46\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & 27/0/3 \\
-Exponential & $[-1,1]$ & \textbf{\boldmath$1.21\!\times\!10^{-9}$} & 0.1 & $4.06\!\times\!10^{-5}$ & 0.00734 & $1.5\!\times\!10^{-6}$ & 0/0/30 \\
 CosineMixture & $[-1,1]$ & 1.63 & 1.76 & \textbf{0.00142} & 0.279 & 0.443 & 30/0/0 \\
 \bottomrule
 \end{tabular*}
@@ -522,7 +522,7 @@ CosineMixture & $[-1,1]$ & 1.63 & 1.76 & \textbf{0.00142} & 0.279 & 0.443 & 30/0
 \medskip
 \begin{minipage}{\textwidth}
 \small
-Bold marks the lowest unrounded median in each row. Bounds apply to each coordinate. The horizontal rule separates the 15 nominally unimodal functions from the 21 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
+Bold marks the lowest unrounded median in each row. Bounds apply to each coordinate. The horizontal rule separates the 16 nominally unimodal functions from the 20 multimodal functions. Fixed and Decay use unit physical amplitude before scheduling. Scaled and Scaled + decay use one tenth of the domain width. A win requires a strictly smaller unrounded objective. Displayed values use three significant digits and can coincide after rounding.
 \end{minipage}
 \end{table}
 \end{document}

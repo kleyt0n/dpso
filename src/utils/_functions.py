@@ -286,6 +286,7 @@ BENCHMARKS: tuple[BenchmarkFunction, ...] = (
     BenchmarkFunction("ChungReynolds", _chung_reynolds, -100.0, 100.0, 0.0, "unimodal"),
     BenchmarkFunction("Quartic", _quartic, -1.28, 1.28, 0.0, "unimodal"),
     BenchmarkFunction("Cigar", _cigar, -100.0, 100.0, 0.0, "unimodal"),
+    BenchmarkFunction("Exponential", _exponential, -1.0, 1.0, 0.0, "unimodal"),
     # --- Multimodal ---
     BenchmarkFunction("Rastrigin", _rastrigin, -5.12, 5.12, 0.0, "multimodal"),
     BenchmarkFunction("Ackley", _ackley, -32.768, 32.768, 0.0, "multimodal"),
@@ -306,6 +307,5 @@ BENCHMARKS: tuple[BenchmarkFunction, ...] = (
     BenchmarkFunction("HappyCat", _happy_cat, -2.0, 2.0, 0.0, "multimodal"),
     BenchmarkFunction("HGBat", _hgbat, -2.0, 2.0, 0.0, "multimodal"),
     BenchmarkFunction("Whitley", _whitley, -10.24, 10.24, 0.0, "multimodal"),
-    BenchmarkFunction("Exponential", _exponential, -1.0, 1.0, 0.0, "multimodal"),
     BenchmarkFunction("CosineMixture", _cosine_mixture, -1.0, 1.0, 0.0, "multimodal"),
 )

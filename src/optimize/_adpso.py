@@ -37,11 +37,10 @@ def redundancy(state: PSOState, sigma: float) -> jnp.ndarray:
     return jnp.exp(-distances / (2 * sigma ** 2)).mean(axis=0)
 
 
-def _propose(state, config, key, operators, t):
+def _propose(state, config, keys, operators, t):
     x = state.positions
     n, d = x.shape
-    k1, k2, k3 = jax.random.split(key, 3)
-    noise_key, pair_key, slot_key, reset_key = jax.random.split(jax.random.fold_in(key, 1), 4)
+    k1, k2, k3, noise_key, pair_key, slot_key, reset_key = keys
     width = config.ub - config.lb
     rows = jnp.arange(n)
     neighbors = (rows[:, None] + jnp.arange(-1, 2)) % n
@@ -80,16 +79,17 @@ def adpso_run(
     def step(carry, data):
         swarm, age, trials, wins = carry
         t, key = data
-        explore_key, action_key = jax.random.split(jax.random.fold_in(key, 2))
+        keys = jax.random.split(key, 10)
+        explore_key, action_key, gate_key = keys[7:]
         gate = redundancy(swarm, config.effective_sigma)
-        draw = jax.random.uniform(jax.random.fold_in(key, 3), (n,))
+        draw = jax.random.uniform(gate_key, (n,))
         active = (age >= config.patience) & (draw < gate)
         rates = (wins + 1) / (trials + 2)
         explore = jax.random.uniform(explore_key, (n,)) < config.exploration
         sample = jax.random.randint(action_key, (n,), 0, 5)
         choice = jnp.where(explore, sample, rates.argmax())
         operators = jnp.where(active, choice, 0)
-        x, v = _propose(swarm, config, key, operators, t)
+        x, v = _propose(swarm, config, keys[:7], operators, t)
         updated = evaluate_swarm(swarm, x, v, obj_fn)
         improved = updated.p_best_fit < swarm.p_best_fit
         trials, wins = update_bandit(trials, wins, operators, active, improved)
