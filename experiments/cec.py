@@ -8,6 +8,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from experiments import adaptive_de
 from experiments.de_dpso import solve
 
 
@@ -72,7 +73,12 @@ def evaluator(directory: Path) -> Callable:
     return evaluate
 
 
-def sweep(directory: Path, functions: list[int], budget: int, method: str) -> None:
+def sweep(directory: Path, functions: list[int], budget: int, method: str,
+          history_dir: Path | None = None) -> None:
+    if history_dir is not None:
+        if method not in adaptive_de.METHODS:
+            raise ValueError("Generation histories require an adaptive DE method")
+        history_dir.mkdir(parents=True, exist_ok=True)
     print("function,budget,run,error")
     if method == "rde26":
         if budget != 39900:
@@ -95,7 +101,15 @@ def sweep(directory: Path, functions: list[int], budget: int, method: str) -> No
         )[1])(keys)
 
     for function in functions:
-        values = np.asarray(trials(function, seeds))
+        if method in adaptive_de.METHODS:
+            history = [] if history_dir is not None else None
+            _, values = adaptive_de.solve(lambda points: evaluate(function, points),
+                                          46, budget, 30, 200., RUNS, method, history=history)
+            if history is not None:
+                trace = np.array([[calls, size, *errors] for calls, size, errors in history])
+                np.save(history_dir / f"{method}-{budget}-{function}.npy", trace)
+        else:
+            values = np.asarray(trials(function, seeds))
         if not np.isfinite(values).all() or np.min(values) < -1e-8:
             raise ValueError(f"Invalid CEC errors on F{function}")
         for run, value in enumerate(values):
@@ -107,7 +121,8 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("--budget", type=int, choices=BUDGETS, required=True)
     parser.add_argument("--functions", type=int, nargs="+", choices=FUNCTIONS, default=FUNCTIONS)
-    parser.add_argument("--method", choices=("dpso", "de_dpso", "de_pso", "rde26"), default="dpso")
+    parser.add_argument("--method", choices=("dpso", "de_dpso", "de_pso", "rde26", *adaptive_de.METHODS), default="dpso")
+    parser.add_argument("--history-dir", type=Path)
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
-    sweep(args.directory, args.functions, args.budget, args.method)
+    sweep(args.directory, args.functions, args.budget, args.method, args.history_dir)

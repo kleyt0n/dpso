@@ -7,6 +7,7 @@ from pathlib import Path
 import jax
 import numpy as np
 
+from experiments import adaptive_de
 from experiments.de_dpso import solve
 
 
@@ -49,11 +50,20 @@ def bipop(archive: tarfile.TarFile, function: int, dimension: int) -> list[tuple
     return [bracket(trace) for trace in traces]
 
 
-def sweep(dimension: int, method: str) -> None:
+def instances(held_out: bool) -> range:
+    return range(6, 11) if held_out else range(1, 6)
+
+
+def sweep(dimension: int, method: str, held_out: bool = False) -> None:
     import cocoex
 
-    suite = cocoex.Suite("bbob", "instances: 1-5", f"dimensions: {dimension} function_indices: 15-24")
+    ids = instances(held_out)
+    suite = cocoex.Suite("bbob", f"instances: {ids[0]}-{ids[-1]}",
+                          f"dimensions: {dimension} function_indices: 15-24")
     problems = [suite[i] for i in range(len(suite))]
+    expected = [f"bbob_f{f:03d}_i{i:02d}_d{dimension}" for f in FUNCTIONS for i in ids]
+    if [problem.id for problem in problems] != expected:
+        raise ValueError("Unexpected BBOB function or instance order")
 
     def evaluate(function, points):
         offset = (int(function) - 15) * 5
@@ -74,9 +84,14 @@ def sweep(dimension: int, method: str) -> None:
             dimension=dimension, width=10.0,
         )[1])(keys)
 
-    seeds = jax.random.split(jax.random.key(47), RUNS)
+    seed = 48 if held_out else 47
+    seeds = jax.random.split(jax.random.key(seed), RUNS)
     for function in FUNCTIONS:
-        values = np.asarray(trials(function, seeds))
+        if method in adaptive_de.METHODS:
+            _, values = adaptive_de.solve(lambda points: evaluate(function, points),
+                                          seed, BUDGET, dimension, 10., RUNS, method)
+        else:
+            values = np.asarray(trials(function, seeds))
         if not np.isfinite(values).all() or min(values) < -1e-8:
             raise ValueError(f"Invalid BBOB errors on F{function}")
         for run, value in enumerate(values):
@@ -85,9 +100,10 @@ def sweep(dimension: int, method: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--method", choices=("dpso", "de_dpso", "de_pso"), default="dpso")
+    parser.add_argument("--method", choices=("dpso", "de_dpso", "de_pso", *adaptive_de.METHODS), default="dpso")
+    parser.add_argument("--held-out", action="store_true")
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     print("function,dimension,run,error")
     for dimension in DIMENSIONS:
-        sweep(dimension, args.method)
+        sweep(dimension, args.method, args.held_out)

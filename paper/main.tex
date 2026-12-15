@@ -39,7 +39,7 @@
 A swarm that concentrates around a promising point may miss better basins. Repelling particles from the leader can help them explore, but persistent repulsion can also limit the precision of the final solution.
 We introduce divergence-guided particle swarm optimization (DPSO), which weights repulsion by the similarity of personal and global records. We normalize the step by the search bounds and reduce it quadratically over the evaluation budget.
 We prove invariance to changes of units and bound the contribution of repulsion to terminal root mean square error in an unclipped model with a fixed attractor.
-We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Multiple leaders and adaptive refinement together lose more often than they win against the fixed schedule. On 27 CEC problems, alternating swarm and differential evolution updates improves 21 medians at each of two budgets. At 300,000 calls the hybrid ties RDE26 three times and loses 24 times.
+We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Multiple leaders and adaptive refinement together lose more often than they win against the fixed schedule. On 27 CEC problems, alternating swarm and differential evolution updates improves 21 medians at each of two budgets. At 300,000 calls, adaptive differential evolution alone beats this hybrid on 24 problems and ties on three. Adding a stagnation-triggered DPSO step to adaptive differential evolution wins twice and loses 23 times.
 \end{abstract}
 
 \section{Introduction}
@@ -522,12 +522,20 @@ H improves on D+ on 21 of 27 problems at each budget (Table~\ref{tab:cec}). At 3
 \paragraph{Transfer.}
 At 40,040 evaluations on BBOB, H wins 14 settings against D+, ties two and loses four. Against H0 the counts are 15/3/2. However, both D+ and H win only three of 20 comparisons against the archived BIPOP-CMA-ES runs \citep{hansen2009bipop}. The hybrid improves the swarm controls while the gap to specialized solvers remains substantial. Appendix~\ref{app:competition} details the comparisons.
 
+\subsection{Does Repulsion Help Adaptive DE?}
+\label{sec:ade}
+
+We replace the fixed DE schedule with success-history adaptation and linear population reduction \citep{tanabe2013shade,tanabe2014lshade}. Our control (A) uses current-to-$p$-best mutation, an archive of displaced records and the full budget for DE. This is a local implementation inspired by L-SHADE. We evaluate all three variants at the same budgets as H.
+
+Two variants let each target choose between DE and a swarm update. The probability of a swarm update follows its recent success rate relative to DE. One variant uses ordinary PSO (P). The other (G) adds decaying divergence-guided repulsion only after ten consecutive failures to improve that target's record. Comparing G with P isolates the effect of enabling repulsion, including changes to later choices. Comparing G with A tests the entire swarm mechanism. Appendix~\ref{app:ade} specifies the updates.
+
+At 300,000 calls, G beats H on 24 CEC problems but loses to A on 23 (Table~\ref{tab:ade}). A also beats H on 24 problems. On new BBOB instances 6--10, G wins only three settings against each adaptive control. Neither comparison reaches significance after correction. The advantage over H alone cannot establish a benefit from repulsion.
 
 \section{Limitations and Conclusion}
 
-Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. The results favor a single leader, a fixed switch at 750 updates and coordinate refinement. The covariance gate has equal numbers of exact wins and losses against the isotropic gate on the original suite. Differential evolution on the records merits further study, although the hybrid trails leading competition entries. The fixed-attractor bound excludes moving records, clipping, differential evolution and refinement.
+Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. The results favor a single leader, a fixed switch at 750 updates and coordinate refinement. The covariance gate has equal numbers of exact wins and losses against the isotropic gate on the original suite. The benefit of repulsion in the alternating hybrid does not carry over reliably to adaptive DE. Even A loses to RDE26 on 21 of 27 problems at the larger budget. The fixed-attractor bound excludes moving records, clipping, differential evolution and refinement.
 
-These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. The initial comparisons used one configuration per baseline. The subsequent hybrid design followed inspection of the CEC results. The transformed check reuses five function families and one new transformation per setting. It gives limited evidence about transfer to new tasks.
+These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. The initial comparisons used one configuration per baseline. The hybrid designs followed inspection of CEC results. We fixed all adaptive settings before evaluating BBOB instances 6--10. The transformed check reuses five function families and one new transformation per setting. It gives limited evidence about transfer to new tasks.
 
 \section*{Impact Statement}
 
@@ -617,10 +625,55 @@ For budget $B$, use $m=\lfloor 3B/160\rfloor$ batches of 40, including initializ
 Use the evaluator and input data bundled with the RDE26 entry on $[-100,100]^{30}$. Subtract $100j$ for function $j$. The archive omits F2, so F4--F30 correspond to files 3--29. For D+, H and H0, split master key 46 into 25 run keys. The archive supplies 25 runs each for RDE26, RDEx and L-SRTDE. We ran the supplied DE-2LS source with the same evaluator and its 25 fixed seeds. Read rows 133 and 1,000 of the error histories recorded every 300 evaluations. The first corresponds to the last checkpoint before our usual 40,040 calls. We also ran RDE26 directly with 39,900 calls and 25 seeds. ATDE uses the 30 published final errors per function from OptimSolution v58 \citep{charilogis2026atde}. Runs across external solvers are independent comparisons of medians, with no seed pairing assumed.
 
 \paragraph{BBOB.}
-Use COCO 2.8.4 and the 2009 noiseless BIPOP-CMA-ES archive. Match instances 1--5 with three runs per instance, using 15 keys split from seed 47. Our swarms search $[-5,5]^d$ while BBOB permits the archived solver to leave that region. For each archived run, bound the incumbent error at 40,040 evaluations by its values at the neighboring logged checkpoints. The median of each endpoint gives a bound on the median. Count a win or loss only when the local median lies strictly outside the interval. A collapsed interval admits an exact tie. All comparisons with BIPOP were resolved.
+Use COCO 2.8.4 and the 2009 noiseless BIPOP-CMA-ES archive. Match instances 1--5 with three runs per instance, using 15 keys split from seed 47. Our swarms search $[-5,5]^d$ while BBOB permits the archived solver to leave that region. For each archived run, bound the incumbent error at 40,040 evaluations by its values at the neighboring logged checkpoints. The median of each endpoint gives a bound on the median. Count a win or loss only when the local median lies strictly outside the interval. A collapsed interval admits an exact tie. All comparisons for D+, H and H0 were resolved. For adaptive DE alone, two intervals overlap its median and remain unresolved.
 
 \paragraph{Precision.}
-For these external comparisons only, set errors at or below $10^{-8}$ to zero and round each median to six significant digits to match the limited precision of several logs. The counts describe these instances and budgets. They do not establish statistical significance or an official rank.
+For the competition and adaptive DE comparisons, set errors at or below $10^{-8}$ to zero and round each median to six significant digits to match the limited precision of several logs. The counts describe these instances and budgets. They do not establish statistical significance or an official rank.
+
+\subsection{Adaptive Differential Evolution}
+\label{app:ade}
+
+\paragraph{Population and budget.}
+All three variants start from the same $12d$ independent uniform points per run on $[-0.5,0.5]^d$. Multiply coordinates by the box width for evaluation. After $b$ calls out of $B$, keep the best $n=\max(6,\operatorname{round}(12d-(12d-6)b/B))$ records, breaking ties by stable order. Their particle states move with them. Generate one proposal per record, evaluating only the first $B-b$ in rank order if the budget runs out. All calls go to population search. This changes both the population schedule and the allocation to local refinement relative to H.
+
+\paragraph{DE proposals.}
+Use the mutation in Section~\ref{sec:competition} with $q$ uniform among the best $\max(2,\operatorname{round}(0.11n))$ records. The first difference donor is a distinct population member. Draw the second uniformly from the population and archive together, excluding the target and first donor indices. Move each infeasible mutant coordinate to the midpoint of its parent coordinate and the violated bound. Binomial crossover always keeps at least one mutant coordinate. Archive the old record after any strict improvement. Randomly retain at most $n$ archive entries, trimming again when the population shrinks.
+
+\paragraph{Success history.}
+Start six pairs of centers at $(0.5,0.5)$. Independently draw a uniform slot for each target. Draw $F$ from the corresponding Cauchy distribution with scale $0.1$ conditional on positivity and cap at one. Draw $C$ from the corresponding normal distribution with standard deviation $0.1$ and clip to $[0,1]$. Let $\Delta_i$ be the objective decrease for a successful DE proposal and zero otherwise. If any DE proposal succeeds, replace the next pair cyclically by
+\[
+  (L(F),L(C)),\qquad L(z)=\frac{\sum_i\Delta_i z_i^2}{\sum_i\Delta_i z_i},
+\]
+taking a zero ratio for a zero denominator. Swarm improvements do not change this memory.
+
+\paragraph{Operator selection.}
+The two mixed variants initialize success rates $s_D=s_P=0.5$ per run. Independently for each target choose a swarm step with probability $\clip(s_P/\max(10^{-15},s_D+s_P),0.05,0.5)$ and DE otherwise. For each used operator, update its rate to $0.9s+0.1u$ where $u$ is the fraction of its evaluated trials that strictly improved their records this generation. A successful DE trial resets position and momentum as in H. A swarm step advances the position and velocity even on rejection. The guided variant uses Eq.~\eqref{eq:mod} with $\eta=0.1$, $h=(1-b/B)^2$ only after ten consecutive failed trials of either kind for that target. Any improvement resets the counter. The other mixed variant sets $\eta=0$.
+
+\paragraph{Validation.}
+Use NumPy generators seeded with 46 for CEC, 47 for BBOB instances 1--5 and 48 for instances 6--10. For swarm draws use a separate generator seeded with the pair (seed, 1). Use the same run counts and error rounding as above. On instances 6--10, sum the two dimension-specific votes per function ($+1$ for a win, $-1$ for a loss, zero for a tie). Drop zero sums and apply a two-sided exact sign test to the remaining signs, with Holm correction across the two guided comparisons. This test assumes independent, equally probable signs under the null. Related function families and the small number of votes limit its interpretation. The new instances assess transfer within familiar families.
+
+\begin{table}[ht]
+\centering
+\caption{Wins/ties/losses for the first method in each pair. A is adaptive DE, P adds PSO, G enables stagnation-triggered repulsion in P and H is the earlier alternating hybrid. The external comparator X is RDE26 configured for the stated budget on CEC and BIPOP-CMA-ES on BBOB instances 1--5. Bold marks the larger count of wins and losses. Green highlights favorable comparisons for G. $^\ast$Two additional settings are unresolved. No matched archive is available for instances 6--10.}
+\label{tab:ade}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrr}
+\toprule
+Setting & A vs.\ H & G vs.\ H & G vs.\ A & G vs.\ P & A vs.\ X & G vs.\ X\\
+\midrule
+CEC 39,900 & \textbf{25}/1/1 & \cellcolor{win}\textbf{23}/1/3 & 5/1/\textbf{21} & 12/1/\textbf{14} & 5/0/\textbf{22} & 2/0/\textbf{25}\\
+CEC 300,000 & \textbf{24}/3/0 & \cellcolor{win}\textbf{24}/2/1 & 2/2/\textbf{23} & 11/3/\textbf{13} & 1/5/\textbf{21} & 1/2/\textbf{24}\\
+BBOB 1--5 & \textbf{13}/0/7 & 7/3/\textbf{10} & 5/1/\textbf{14} & \cellcolor{win}\textbf{8}/5/7 & 4/0/\textbf{14}$^\ast$ & 3/0/\textbf{17}\\
+BBOB 6--10 & \textbf{12}/1/7 & 5/2/\textbf{13} & 3/2/\textbf{15} & 3/5/\textbf{12} & --- & ---\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{When does the gap appear?}
+In the 300,000-call CEC runs, the last completed generation before 39,900 calls ends at 39,678. G leads A on 15 problems and trails on 12. At 149,988 calls the counts are 7/2/18, and by the end they are 2/2/23. At the first checkpoint G already loses to P on 18 problems. The early advantage over A therefore gives little evidence for repulsion itself. The dedicated short runs use a different reduction and decay schedule.
+
+\paragraph{Held-out comparisons.}
+Across the ten families, G wins one, ties one and loses eight against A. Against P it wins none, ties five and loses five. The respective raw $p$-values are $0.0391$ and $0.0625$. Both Holm-adjusted values are $0.0781$. Neither difference clears the $5\%$ threshold after adjustment. These tests provide no evidence of an advantage for G.
 
 \clearpage
 \section{Full Numerical Results}\label{app:full}

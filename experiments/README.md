@@ -67,6 +67,34 @@ uv run --frozen python -m experiments.competition "$data" "$out" > "$out/results
 
 On BBOB the hybrid scores **14**/2/4 against refined DPSO, **15**/3/2 against the same hybrid without repulsion and 3/0/**17** against BIPOP-CMA-ES. All comparisons were resolved. The hybrid was designed after inspecting the CEC comparison with refined DPSO.
 
+### Adaptive DE and stagnation-triggered repulsion
+
+Use the competition files and results above. The three variants share the same initial population of 12 times the dimension, a six-slot memory of successful mutation and crossover parameters, an archive of displaced records and a linear reduction to six survivors. All calls go to population search. These settings define our own adaptive DE control, inspired by [SHADE](https://doi.org/10.1109/CEC.2013.6557555) and [L-SHADE](https://doi.org/10.1109/CEC.2014.6900380).
+
+- `ade` uses only DE.
+- `ade_pso` chooses between DE and PSO per target using exponentially smoothed improvement rates. The probability of PSO stays between 5% and 50%.
+- `ade_dpso` also enables the Gaussian repulsion term on swarm proposals after ten failed trials for that record. A strict improvement resets its counter.
+
+For a batch objective use `experiments.adaptive_de.solve(objective, seed, budget, dimension, width, runs, method)`. The objective receives physical points of shape `(runs, batch, dimension)` in a box centered at zero and returns one score per point. The solver returns one best point and value per run. The number of trials per generation varies.
+
+```bash
+for method in ade ade_pso ade_dpso; do
+    for budget in 39900 300000; do
+        uv run --frozen python -m experiments.cec "$data" --method "$method" --budget "$budget" \
+            --history-dir "$out/history" > "$out/$method-$budget.csv"
+    done
+    uv run --frozen --with coco-experiment==2.8.4 python -m experiments.bbob --method "$method" > "$out/bbob-$method.csv"
+done
+for method in ade ade_pso ade_dpso de_dpso; do
+    uv run --frozen --with coco-experiment==2.8.4 python -m experiments.bbob --method "$method" --held-out > "$out/held-$method.csv"
+done
+uv run --frozen python -m experiments.competition "$data" "$out" --adaptive > "$out/adaptive.csv"
+```
+
+The optional CEC histories store one row per generation in `history/{method}-{budget}-{function}.npy`. The columns are evaluations used, population remaining and each run's best error. Initialization and the final partial generation both count. NumPy uses seed 46 for CEC and 47 for the original BBOB instances. Swarm motion uses a separate stream seeded with `[seed, 1]`.
+
+The held-out comparison uses BBOB instances 6–10 with seed 48, three trials per instance. We kept the design fixed across both sets. The report prints two exact two-sided sign tests to standard error with Holm correction for comparing the guided method to each adaptive control. Each family votes once by summing signs across dimensions. Split votes and double ties drop out. This check covers new instances of the same ten functions. The BIPOP archive covers only instances 1–5.
+
 ## Additional baselines
 
 The baseline sweep uses 1,001 batches of 40 points, with no early stopping, restarts or local refinement. All methods use the same normalized box `[lb / width, ub / width]` and evaluate `f(width * x)`, where `width = ub - lb`. DE and CMA-ES reflect only out-of-bounds coordinates. In-bounds values pass through unchanged.

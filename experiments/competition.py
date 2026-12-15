@@ -1,11 +1,13 @@
 import argparse
 import csv
+import sys
 import tarfile
+from math import comb
 from pathlib import Path
 
 import numpy as np
 
-from experiments import bbob, cec
+from experiments import adaptive_de, bbob, cec
 
 
 METHODS = ("dpso", "de_dpso", "de_pso")
@@ -75,29 +77,59 @@ def cec_scores(source: Path, results: Path, budget: int) -> dict[str, list[float
     return scores
 
 
-def report(source: Path, results: Path) -> None:
+def family_test(values, baseline):
+    votes = np.sign(np.asarray(baseline) - np.asarray(values)).reshape(2, -1).sum(axis=0)
+    wins, losses = int((votes > 0).sum()), int((votes < 0).sum())
+    n = wins + losses
+    tail = sum(comb(n, k) for k in range(min(wins, losses) + 1))
+    return wins, len(votes) - n, losses, min(1., 2 * tail / 2 ** n)
+
+
+def report(source: Path, results: Path, adaptive: bool = False) -> None:
+    methods = adaptive_de.METHODS if adaptive else ("dpso", "de_dpso")
     print("suite,budget,method,baseline,wins,ties,losses,unresolved")
     for budget in cec.BUDGETS:
         scores = cec_scores(source, results, budget)
-        for method in ("dpso", "de_dpso"):
+        if adaptive:
+            settings = [(f, budget) for f in cec.FUNCTIONS]
+            for m in methods:
+                scores[m] = read_runs(results / f"{m}-{budget}.csv", settings, cec.RUNS, "budget")
+        for method in methods:
             for name, values in scores.items():
                 if method != name:
                     print("CEC", budget, method, name, *interval_counts(scores[method], values, values), sep=",")
 
     settings = [(f, d) for d in bbob.DIMENSIONS for f in bbob.FUNCTIONS]
-    scores = {m: read_runs(results / f"bbob-{m}.csv", settings, bbob.RUNS, "dimension") for m in METHODS}
+    def bbob_scores(prefix, names):
+        return {m: read_runs(results / f"{prefix}-{m}.csv", settings, bbob.RUNS, "dimension") for m in names}
+
+    scores = bbob_scores("bbob", METHODS + methods if adaptive else METHODS)
     with tarfile.open(source / "bipop.tgz") as archive:
         bounds = [list(map(median_error, zip(*bbob.bipop(archive, f, d)))) for f, d in settings]
-    for method in ("dpso", "de_dpso"):
+    for method in methods:
         for name, values in scores.items():
             if name != method:
                 print("BBOB", bbob.BUDGET, method, name, *interval_counts(scores[method], values, values), sep=",")
         print("BBOB", bbob.BUDGET, method, "BIPOP", *interval_counts(scores[method], *zip(*bounds)), sep=",")
+
+    if adaptive:
+        held = bbob_scores("held", ("de_dpso", *methods))
+        for method in methods:
+            for name, values in held.items():
+                if method != name:
+                    print("BBOB-held", bbob.BUDGET, method, name,
+                          *interval_counts(held[method], values, values), sep=",")
+        tests = {m: family_test(held["ade_dpso"], held[m]) for m in ("ade", "ade_pso")}
+        smallest = min(test[3] for test in tests.values())
+        for name, (wins, ties, losses, p) in tests.items():
+            adjusted = min(1., max(2 * smallest, p))
+            print(f"Held-out families vs {name} {wins}/{ties}/{losses} p={p} Holm={adjusted}", file=sys.stderr)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
     parser.add_argument("results", type=Path)
+    parser.add_argument("--adaptive", action="store_true")
     args = parser.parse_args()
-    report(args.source, args.results)
+    report(args.source, args.results, args.adaptive)
