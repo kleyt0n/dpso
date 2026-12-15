@@ -39,7 +39,7 @@
 A swarm that concentrates around a promising point may miss better basins. Repelling particles from the leader can help them explore, but persistent repulsion can also limit the precision of the final solution.
 We introduce divergence-guided particle swarm optimization (DPSO), which weights repulsion by the similarity of personal and global records. We normalize the step by the search bounds and reduce it quadratically over the evaluation budget.
 We prove invariance to changes of units and bound the contribution of repulsion to terminal root mean square error in an unclipped model with a fixed attractor.
-We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Combining multiple leaders with adaptive refinement loses more often than it wins against the fixed refinement schedule, including on 15 new shifted and rotated instances.
+We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Multiple leaders and adaptive refinement together lose more often than they win against the fixed schedule. A covariance gate preserves its value under rotations of the records, yet the resulting swarm remains sensitive to rotation on 15 transformed instances.
 \end{abstract}
 
 \section{Introduction}
@@ -48,7 +48,7 @@ Particle swarm optimization (PSO) lets particles retain their own best discoveri
 
 We propose divergence-guided particle swarm optimization (DPSO) to intervene when personal records approach the leader. Each record determines the strength of a repulsive step through a Gaussian similarity weight. The current particle position determines the direction. Two choices affect how much this intervention costs in final accuracy. A fixed physical step changes its relative size with the units of the objective's inputs. A constant amplitude can also overwhelm the small velocities needed late in a run.
 
-We address these issues by expressing the update in normalized coordinates and reducing its amplitude with the remaining budget. We show how these choices affect the trajectory under changes of units, identify an absorbing state at exact collapse and bound the terminal effect of repulsion under a fixed attractor. We then vary scale and decay independently at a common evaluation budget. A second experiment gives both swarms the same local search to measure how much of the advantage remains after refinement. We also compare both methods with random search, differential evolution and covariance matrix adaptation. Finally, we test temporary groups and a progress-based switch to refinement.
+We address these issues by expressing the update in normalized coordinates and reducing its amplitude with the remaining budget. We show how these choices affect the trajectory under changes of units, identify an absorbing state at exact collapse and bound the terminal effect of repulsion under a fixed attractor. We then vary scale and decay independently at a common evaluation budget. A second experiment gives both swarms the same local search to measure how much of the advantage remains after refinement. We also compare both methods with random search, differential evolution and covariance matrix adaptation. We also test temporary groups, a progress-based switch to refinement and covariance estimates for both repulsion and local search.
 
 \section{Related Work}
 
@@ -410,9 +410,78 @@ Table~\ref{tab:multi} separates the effects of the two changes. Multiple leaders
 
 On the transformed instances, the combined method beats matched PSO in nine settings and loses two, yet loses eight to D+ and eleven to CMA-ES. This comparison favors repulsion under a common switching rule. The two methods can still switch at different times because their progress differs.
 
+\subsection{Learning Directions from Personal Records}
+\label{sec:covariance}
+
+The gap to CMA-ES on transformed problems motivates two separate questions. Does the shape of the swarm tell us which records are close? Does it identify directions along which local search can make accurate predictions?
+
+\paragraph{Covariance gate.}
+Let $B$ be the empirical covariance of the personal records in normalized coordinates. Set $R=dB/\operatorname{tr}(B)$ if the trace is positive and $R=I$ otherwise. Starting from $C=I$, refresh the shape before every block of 25 swarm updates by
+\[
+ C \gets 0.8 C + 0.1(I+R).
+\]
+For $a_i=p_i-g$, use the gate
+\[
+ K_i(C)=\exp\left(-\frac{a_i^\top C^{-1}a_i}{2\beta^2 d}\right).
+\]
+This retains the Gaussian KL interpretation with common covariance $\beta^2 d C$. The direction in Eq.~\eqref{eq:mod} stays radial. Holding distance fixed, a record along a high-variance direction receives stronger repulsion.
+
+\begin{proposition}[Shape and symmetry]
+At every refresh, $\operatorname{tr}(C)=d$ and
+$\frac12 I\preceq C\preceq\frac{d+1}{2}I$. Rotating the entire record history and leader by an orthogonal matrix preserves the gate.
+\end{proposition}
+\begin{proof}
+$R$ has trace $d$ and eigenvalues in $[0,d]$. The refresh is a convex combination of $C$ and $(I+R)/2$, so induction gives both bounds, even for $N<d$. Under a rotation $Q$, each refresh maps $C$ to $QCQ^\top$. Substituting $Qa_i$ in the quadratic form proves the claim.
+\end{proof}
+
+The gate alone has this symmetry. Coordinatewise random factors and clipping can change the trajectory under rotation. A dense gate costs $O(Nd^2)$ per update and $O(Nd^2+d^3)$ per refresh, with $O(d^2)$ additional storage.
+
+\paragraph{Principal directions.}
+We refresh $C$ once more at the switch to refinement. Let the rows of $U$ be its orthonormal eigenvectors, ordered by decreasing eigenvalue. We probe along these directions, fit each parabola only when both probes are feasible and curvature is positive, and map the joint offset back with $U^\top$ before projection. Clipped probes remain eligible for selection. The following result quantifies what a good basis can buy.
+
+\begin{proposition}[One refinement round]
+\label{prop:axes}
+Consider a strictly convex quadratic with feasible minimizer $x_*$ at its stationary point. Let $H$ be its Hessian in the probe basis, $D=\operatorname{diag}(H_{11},\ldots,H_{dd})$ and $A=D^{-1/2}HD^{-1/2}$. Suppose a full round requires no clipping of probes, fitted offsets or joint proposal. For the returned point $x^+$ and gap $L(x)=F(x)-F(x_*)$,
+\[
+ L(x^+)\le \min\{1,\|I-A\|_2^2\}\,L(x).
+\]
+\end{proposition}
+\begin{proof}
+Write $e=U(x-x_*)$. Exact interpolation along each axis gives joint error $e'=e-D^{-1}He$. With $y=D^{1/2}e$, we have $D^{1/2}e'=(I-A)y$ and $2L(x)=y^\top Ay$. Diagonalizing $A$ shows that each term in this quadratic form is multiplied by $(1-\lambda_j(A))^2$. Selection also retains the incumbent whenever it is better.
+\end{proof}
+
+An eigenbasis of the Hessian gives $A=I$ and solves this quadratic in one round. Personal records can instead reflect several basins or a boundary, so their covariance need not recover that basis.
+
+\begin{table*}[t]
+\centering
+\caption{Covariance experiment. Entries count wins, ties and losses of the first method. D+ uses the original gate and coordinate probes. Gate and Axes change one component each. Both changes are active in the remaining comparisons. The second column of each pair applies the tolerance in Section~\ref{sec:refinement}. Bold marks the larger of wins and losses, green a positive balance. Dashes indicate unmeasured comparisons.}
+\label{tab:covariance}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{Original (60)} & \multicolumn{2}{c}{Shift only (15)} & \multicolumn{2}{c}{Shift and rotation (15)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Comparison & Exact & Tolerant & Exact & Tolerant & Exact & Tolerant \\
+\midrule
+Gate vs. D+ & 21/18/21 & 14/27/\textbf{19} & 2/6/\textbf{7} & 2/6/\textbf{7} & 5/4/\textbf{6} & 5/4/\textbf{6} \\
+Axes vs. D+ & 7/15/\textbf{38} & 4/25/\textbf{31} & 2/7/\textbf{6} & 1/10/\textbf{4} & \cellcolor{win}\textbf{4}/9/2 & \cellcolor{win}\textbf{4}/10/1 \\
+Both vs. D+ & 14/12/\textbf{34} & 11/20/\textbf{29} & 2/5/\textbf{8} & 2/6/\textbf{7} & 5/4/\textbf{6} & 5/4/\textbf{6} \\
+Both vs. PSO with axes & \cellcolor{win}\textbf{42}/7/11 & \cellcolor{win}\textbf{40}/13/7 & \cellcolor{win}\textbf{12}/2/1 & \cellcolor{win}\textbf{11}/3/1 & \cellcolor{win}\textbf{8}/2/5 & \cellcolor{win}\textbf{8}/2/5 \\
+Both vs. refined PSO & \cellcolor{win}\textbf{34}/8/18 & \cellcolor{win}\textbf{32}/14/14 & \cellcolor{win}\textbf{9}/4/2 & \cellcolor{win}\textbf{9}/5/1 & \cellcolor{win}\textbf{8}/2/5 & \cellcolor{win}\textbf{8}/2/5 \\
+Both vs. DE & \cellcolor{win}\textbf{37}/4/19 & \cellcolor{win}\textbf{32}/10/18 & --- & --- & 6/1/\textbf{8} & 6/1/\textbf{8} \\
+Both vs. CMA-ES & 28/4/28 & 22/14/\textbf{24} & --- & --- & 4/0/\textbf{11} & 2/2/\textbf{11} \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\paragraph{Does the learned basis transfer?}
+We vary the gate and refinement basis independently while holding the switch at 750 updates. To isolate rotation, we also evaluate $f(x-u)$ with the same shifts $u$ and seeds used for $f(Q(x-u))$ (Appendix~\ref{app:covariance}). Adding the rotation raises the median loss on nine settings, leaves five tied and lowers one for both D+ and the joint variant. This comparison includes three dimensions of the radial Salomon function.
+
+On the original suite, the covariance gate breaks even against D+ while changing only the refinement basis incurs 38 losses (Table~\ref{tab:covariance}). On rotated instances the basis alone improves four medians. Three wins come from Pinter, including a decrease from $2044.37$ to $2028.39$ at $d=30$. The remaining win comes from Griewank at $d=50$. With both changes, the comparison against CMA-ES remains at four wins and eleven losses. A rotation-invariant gate does not resolve the overall sensitivity to rotation.
+
 \section{Limitations and Conclusion}
 
-Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. We retain a single leader and the fixed switch at 750 updates. Neither alternative improved the aggregate result against that control. The fixed-attractor bound excludes moving records, clipping and refinement.
+Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. The results favor a single leader, a fixed switch at 750 updates and coordinate refinement. The covariance gate has equal numbers of exact wins and losses against the isotropic gate on the original suite. The fixed-attractor bound excludes moving records, clipping and refinement.
 
 These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. We used one configuration per baseline. The transformed check reuses five function families and one new transformation per setting. It gives limited evidence about transfer to new tasks.
 
@@ -487,6 +556,13 @@ Run \texttt{uv run python -m experiments.multiswarm} with seed 43 for the origin
 Add \texttt{--transformed} for the independent instance check. For Rastrigin, Ackley, Griewank, Salomon and Pinter, in that order, use $f(Q(x-u))$ on the original box. Each has a minimum at zero, so $u$ is a feasible minimizer. Evaluate the formula directly without clipping the rotated argument. Salomon depends only on radius, so only the shift changes its landscape.
 
 For dimension $d$ and zero-based function index $j$, initialize NumPy's default generator with $(2027,d,j)$. Draw each shift coordinate uniformly within $\pm 0.15$ times the box width. Factor a standard Gaussian $d\times d$ matrix by QR, multiply columns of $Q$ by the signs of the diagonal of $R$, then negate the first column if necessary for positive determinant. Use master seed 45 for optimizer draws. The pilot flag \texttt{--pilot} uses $\rho=0$ and, for transformed runs, generator seed 2026 and optimizer seed 44.
+
+\subsection{Covariance Experiment}
+\label{app:covariance}
+
+Run \texttt{uv run python -m experiments.covariance} with \texttt{--suite} set to \texttt{original}, \texttt{shifted} or \texttt{transformed}. Use the original seed 43 or the paired seed 45 for both transformed conditions. The latter use the same shifts and functions as Appendix~\ref{app:transforms}. The shifted objective omits $Q$. These comparisons revisit the earlier instances after inspecting their results.
+
+Use 750 swarm updates. Refresh $C$ at $t=0,25,\ldots,725$ and again at $750$ for refinement. For $C=V\Lambda V^\top$ compute the gate from $\|\Lambda^{-1/2}V^\top a_i\|^2$. Isotropic controls use the identity transform. For each swarm trajectory we branch from its final record into two separate 10,000-call refinements using the radii, probe order and partial round of Appendix~\ref{app:refine}. Each method is charged the full shared prefix and its own refinement. The learned basis stays fixed for all rounds. Repeated eigenvalues admit multiple bases, so the chosen eigenvectors and partial probe order can be implementation-dependent.
 
 \clearpage
 \section{Full Numerical Results}\label{app:full}

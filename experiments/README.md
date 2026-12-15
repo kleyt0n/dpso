@@ -77,6 +77,53 @@ The table counts wins, ties and losses for the first method. D+ is the single-le
 | D+ vs. DE | **40**/4/16 | **35**/10/15 | 7/1/7 | 7/1/7 |
 | D+ vs. CMA-ES | **32**/6/22 | **23**/18/19 | 4/0/**11** | 2/2/**11** |
 
+## Covariance-aware DPSO
+
+This experiment keeps a single leader, 750 swarm updates and 10,000 refinement calls. It tests two changes independently. The covariance gate measures record distances in the learned metric and keeps repulsion radial. The second change fits the refinement parabolas along the principal directions of the final record covariance estimate.
+
+For a single run, supply a deterministic scalar objective in normalized coordinates. The result is a normalized point and its score. Set `covariance_gate=False` or `rotated=False` to turn off either change.
+
+```python
+import jax
+from experiments.covariance import run
+from src.optimize import DPSOConfig
+from src.utils._functions import MULTIMODAL_BENCHMARKS
+
+jax.config.update("jax_enable_x64", True)
+bench = MULTIMODAL_BENCHMARKS[0]
+width = bench.ub - bench.lb
+config = DPSOConfig(40, 30, 1000, lb=bench.lb / width, ub=bench.ub / width, c3=0.1)
+point, score = run(config, lambda x: bench.fn(width * x), jax.random.key(43))
+physical_point = width * point
+```
+
+After generating `baselines.csv` and `transformed.csv` above, run these commands in the same directory.
+
+```bash
+for suite in original shifted transformed; do
+    uv run python -m experiments.covariance --suite "$suite" > "covariance_${suite}.csv"
+    uv run python -m experiments.covariance --suite "$suite" --report . > "covariance_${suite}_comparisons.csv"
+done
+```
+
+- `original` uses all 60 settings and seed 43. Both smaller suites use the same 15 shifts and seed 45. `shifted` evaluates `f(x - shift)`. `transformed` evaluates `f(Q @ (x - shift))`. The last six rows of its report compare each method with its own shifted control. These instances reuse the multi-swarm study.
+- Every 25 updates, normalize the empirical covariance of personal records to trace `d`, using the identity for zero trace. Starting from the identity, mix 80% of the previous matrix, 10% identity and 10% normalized covariance. Refresh once more at the switch. Use eigenvectors in descending eigenvalue order for all refinement rounds. Discard clipped pairs from interpolation while retaining all probes for selection.
+- `reference` is fixed-schedule refined DPSO. `gate` and `axes` change just the gate or refinement basis. `combined` enables both. `pso_refined` and `pso_axes` use zero repulsion with coordinate or principal directions. Methods with the same swarm share a prefix, then refine independently. Each method is charged 40,040 evaluations including initialization.
+
+D+ denotes the reference. Cells count wins, ties and losses of the first method. Bold marks the larger of wins and losses. Dashes indicate comparisons we did not run.
+
+| Comparison | Original | With tolerance | Shift only | With tolerance | Shift and rotation | With tolerance |
+|---|---:|---:|---:|---:|---:|---:|
+| Gate vs. D+ | 21/18/21 | 14/27/**19** | 2/6/**7** | 2/6/**7** | 5/4/**6** | 5/4/**6** |
+| Axes vs. D+ | 7/15/**38** | 4/25/**31** | 2/7/**6** | 1/10/**4** | **4**/9/2 | **4**/10/1 |
+| Both vs. D+ | 14/12/**34** | 11/20/**29** | 2/5/**8** | 2/6/**7** | 5/4/**6** | 5/4/**6** |
+| Both vs. PSO with axes | **42**/7/11 | **40**/13/7 | **12**/2/1 | **11**/3/1 | **8**/2/5 | **8**/2/5 |
+| Both vs. refined PSO | **34**/8/18 | **32**/14/14 | **9**/4/2 | **9**/5/1 | **8**/2/5 | **8**/2/5 |
+| Both vs. DE | **37**/4/19 | **32**/10/18 | — | — | 6/1/**8** | 6/1/**8** |
+| Both vs. CMA-ES | 28/4/28 | 22/14/**24** | — | — | 4/0/**11** | 2/2/**11** |
+
+For both D+ and the joint variant, adding rotation to the shifted problems worsened nine medians, tied five and improved one. Three of the four wins for principal directions alone on rotated instances came from Pinter. The original coordinate refinement remains the default.
+
 ## Factorial comparison in the paper
 
 The factorial runner uses 30 paired runs from seed 42 for each of 20 functions at 10, 30 and 50 dimensions. It saves one `output/multimodal/factorial/<function>-<dimension>.npz` per setting. Each array holds the best objective after each swarm update, with shape `(30, 1000)`. All conditions share the same initial positions and iteration keys.

@@ -12,11 +12,14 @@ from src.utils._functions import MULTIMODAL_BENCHMARKS as BENCHMARKS, BenchmarkF
 
 
 def refine(
-    point: jax.Array, score: jax.Array, objective: Callable, lb: float, ub: float, budget: int
+    point: jax.Array, score: jax.Array, objective: Callable, lb: float, ub: float, budget: int,
+    *, axes: jax.Array | None = None,
 ) -> tuple[jax.Array, jax.Array]:
     dimension = point.size
     rounds, remainder = divmod(budget, 2 * dimension + 1)
-    axes = jnp.eye(dimension, dtype=point.dtype)
+    rotated = axes is not None
+    if axes is None:
+        axes = jnp.eye(dimension, dtype=point.dtype)
     directions = jnp.concatenate([axes, -axes])
 
     def probes(x, step, count):
@@ -36,10 +39,15 @@ def refine(
         candidates, scores = probes(x, step, 2 * dimension)
         plus, minus = jnp.split(scores - value, 2)
         curvature = plus + minus
-        interior = (x - step >= lb) & (x + step <= ub)
+        if rotated:
+            extent = step * jnp.abs(axes)
+            interior = jnp.all((x - extent >= lb) & (x + extent <= ub), axis=1)
+        else:
+            interior = (x - step >= lb) & (x + step <= ub)
         valid = interior & (curvature > 0)
         offset = 0.5 * (minus - plus) / jnp.where(valid, curvature, 1)
-        vertex = x + step * jnp.where(valid, jnp.clip(offset, -1, 1), 0)
+        offset = jnp.where(valid, jnp.clip(offset, -1, 1), 0)
+        vertex = x + step * (offset @ axes if rotated else offset)
         candidate = jnp.clip(vertex, lb, ub)
         candidate_score = objective(candidate)
         x, value = select(x, value, candidates, scores)

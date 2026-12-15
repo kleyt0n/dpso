@@ -38,11 +38,15 @@ def compare_medians(a: np.ndarray, b: np.ndarray, tolerance: float = 0.0) -> tup
     return wins, len(delta) - wins - losses, losses
 
 
+def print_comparison(method: str, baseline: str, left: np.ndarray, right: np.ndarray) -> None:
+    print(method, baseline, *compare_medians(left, right),
+          *compare_medians(left, right, tolerance=1e-10), sep=",")
+
+
 def print_comparisons(scores: dict[str, np.ndarray]) -> None:
     print("method,baseline,wins,ties,losses,tolerant_wins,tolerant_ties,tolerant_losses")
     for method, baseline in combinations(scores, 2):
-        pair = scores[method], scores[baseline]
-        print(method, baseline, *compare_medians(*pair), *compare_medians(*pair, tolerance=1e-10), sep=",")
+        print_comparison(method, baseline, scores[method], scores[baseline])
 
 
 if __name__ == "__main__":
