@@ -1,5 +1,9 @@
 output/
 .venv
-paper/
+paper/*
+!paper/main.tex
+!paper/references.bib
+!paper/icml2027.sty
+!paper/icml2027.bst
 *.pyc
 .DS_Store

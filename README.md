@@ -27,6 +27,16 @@ $$
 
 where $\kappa$ is a Gaussian similarity kernel between a particle's personal best and the global best, and $\hat{d}$ points away from the global best. Particles whose personal bests have converged near the global best receive a repulsive push, preserving exploration. Setting $c_3 = 0$ recovers standard PSO.
 
+## Numerical comparisons
+
+The [multimodal benchmark](experiments/README.md) covers 20 functions in 10, 30 and 50 dimensions. It compares PSO and DPSO with and without local refinement against uniform random search, differential evolution and CMA-ES. Each method gets 40,040 objective evaluations per run.
+
+```bash
+uv run python -m experiments.refinement > refinement.csv
+uv run python -m experiments.baselines > baselines.csv
+uv run python -m experiments.compare refinement.csv baselines.csv
+```
+
 ## License
 
 MIT

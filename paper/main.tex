@@ -1,0 +1,889 @@
+\documentclass{article}
+\usepackage{microtype,graphicx,booktabs}
+\usepackage[hyperfootnotes=false]{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage[preprint]{icml2027}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{tikz}
+\usepackage{colortbl}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\KL}{D_{\mathrm{KL}}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\R}{\mathbb{R}}
+\definecolor{win}{HTML}{C6EFD4}
+\definecolor{sea}{HTML}{007568}
+\definecolor{rust}{HTML}{AC441C}
+\definecolor{ink}{HTML}{344F78}
+\icmltitlerunning{Divergence-Guided Particle Swarm Optimization}
+
+\begin{document}
+\twocolumn[
+\icmltitle{Divergence-Guided Particle Swarm Optimization for Multimodal Search}
+\begin{icmlauthorlist}
+\icmlauthor{Kleyton da Costa}{puc}
+\icmlauthor{Bernardo Modenesi}{utah}
+\icmlauthor{Ivan F. M. Menezes}{puc}
+\icmlauthor{H\'elio Lopes}{puc}
+\end{icmlauthorlist}
+\icmlaffiliation{puc}{Pontifical Catholic University of Rio de Janeiro, Rio de Janeiro, Brazil}
+\icmlaffiliation{utah}{University of Utah, Salt Lake City, UT, USA}
+\icmlcorrespondingauthor{Kleyton da Costa}{kleyton.vsc@gmail.com}
+\icmlkeywords{particle swarm optimization, diversity, derivative-free optimization, black-box optimization}
+\vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+A swarm that concentrates around a promising point may miss better basins. Repelling particles from the leader can help them explore, but persistent repulsion can also limit the precision of the final solution.
+We introduce divergence-guided particle swarm optimization (DPSO), which weights repulsion by the similarity of personal and global records. We normalize the step by the search bounds and reduce it quadratically over the evaluation budget.
+We prove invariance to changes of units and bound the contribution of repulsion to terminal root mean square error in an unclipped model with a fixed attractor.
+We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Multiple leaders and adaptive refinement together lose more often than they win against the fixed schedule. On 27 CEC problems, alternating swarm and differential evolution updates improves 21 medians at each of two budgets. At 300,000 calls, adaptive differential evolution alone beats this hybrid on 24 problems and ties on three. Adding a stagnation-triggered DPSO step to adaptive differential evolution wins twice and loses 23 times.
+\end{abstract}
+
+\section{Introduction}
+
+Particle swarm optimization (PSO) lets particles retain their own best discoveries while learning from a common leader \citep{kennedy1995particle,shi1998modified,poli2007particle}. When the personal records cluster near the leader, the two attractive forces point toward much the same region. On a multimodal objective this can concentrate the search in a poor basin. On a smooth objective the same behavior can help the swarm refine an accurate solution.
+
+We propose divergence-guided particle swarm optimization (DPSO) to intervene when personal records approach the leader. Each record determines the strength of a repulsive step through a Gaussian similarity weight. The current particle position determines the direction. Two choices affect how much this intervention costs in final accuracy. A fixed physical step changes its relative size with the units of the objective's inputs. A constant amplitude can also overwhelm the small velocities needed late in a run.
+
+We address these issues by expressing the update in normalized coordinates and reducing its amplitude with the remaining budget. We show how these choices affect the trajectory under changes of units, identify an absorbing state at exact collapse and bound the terminal effect of repulsion under a fixed attractor. We then vary scale and decay independently at a common evaluation budget. A second experiment gives both swarms the same local search to measure how much of the advantage remains after refinement. We also compare both methods with random search, differential evolution and covariance matrix adaptation. We also test temporary groups, a progress-based switch to refinement and covariance estimates for both repulsion and local search.
+
+\section{Related Work}
+
+\paragraph{Diversity in particle swarms.}
+Attractive and repulsive PSO switches the swarm between phases using a population diversity measure \citep{arpso}. In DPSO, each particle receives a weight determined by its personal record and the global record. Our analysis builds on the dynamical perspective of \citet{clerc2002particle}. We distinguish stability of a system with a fixed attractor from the behavior of a swarm whose records change after selection.
+
+\section{Divergence-Guided PSO}
+\label{sec:method}
+
+Let $f$ be a deterministic, real-valued objective on a box $[\ell,u]\subset\R^d$ with strictly positive widths. Set $S=\operatorname{diag}(u-\ell)$ and write $x=\ell+Sz$ for $z\in[0,1]^d$. Minimize $F(z)=f(\ell+Sz)$. Particle $i$ has a normalized position $z_i$, velocity $v_i$, and personal record $p_i$. The best position ever observed by the population is $g$. Records store positions and their scores. Ties retain the incumbent, with the lowest particle index breaking simultaneous ties.
+
+\subsection{A Gate on the Records}
+
+For distributions with positive densities $p,q$, a convex generator $\phi$ with $\phi(1)=0$ defines the divergence
+$D_\phi(P\Vert Q)=\int q\,\phi(p/q)$ \citep{ali1966general}.
+For $\phi(s)=s\log s$ this gives the Kullback--Leibler divergence \citep{kullback1951information}. Let $P_a=\mathcal{N}(a,s^2I_d)$ with $s>0$. For bandwidth $\beta>0$, set
+\begin{align}
+K_i &= \exp\left(-\frac{\|p_i-g\|_2^2}{2\beta^2 d}\right)
+\label{eq:gate}\\
+&= \exp\left(-\frac{s^2}{\beta^2 d}\KL(P_{p_i}\Vert P_g)\right).\nonumber
+\end{align}
+Indeed, the Gaussian log density ratio is the difference of two squared distances divided by $2s^2$. Taking expectation under $P_{p_i}$ cancels the equal variance terms and leaves $\|p_i-g\|^2/(2s^2)$. These distributions encode point records. They are not fitted distributions of particle trajectories.
+
+A larger $\beta$ increases the weight at every nonzero separation. The choice of divergence affects even the far tail. For example, the generator $\frac12(\sqrt{s}-1)^2$ gives squared Hellinger distance in $[0,1]$. A gate $\exp(-\alpha H^2)$ with $\alpha>0$ then stays above or equal to $e^{-\alpha}$, so replacing KL with this distance would leave a positive floor.
+
+\subsection{Direction, Scale and Budget}
+
+Let $t=0,\ldots,T-1$ and $h_t=(1-t/T)^2$. Suppress the time index on the current state. Draw two independent vectors $r_1,r_2$ with independent uniform entries on $[0,1]$ and an independent scalar $r_3$ uniform on $[0,1]$ for every particle and step. With $\odot$ denoting elementwise multiplication, define
+\begin{align}
+b_i &= \omega v_i+c_1 r_1\odot(p_i-z_i)
+                   +c_2 r_2\odot(g-z_i), \label{eq:base}\\
+m_i &= \eta h_t r_3 K_i
+           \frac{z_i-g}{\|z_i-g\|_2+\epsilon}, \label{eq:mod}\\
+v_i^+ &= \clip(b_i+m_i,-\nu,\nu),\qquad
+z_i^+ = \clip(z_i+v_i^+,0,1). \label{eq:update}
+\end{align}
+Clipping acts coordinatewise. We use $\epsilon>0$, $\eta\ge0$ and $\nu>0$. The records decide how much to intervene, while the current displacement sets the direction. The last update uses $h_{T-1}=T^{-2}$. Setting $\eta=0$ recovers PSO for the same draws. For a common physical width $W$, the physical modulation has amplitude $W\eta h_t$. A fixed physical amplitude $c_3$ corresponds to $\eta=c_3/W$ and $h_t=1$ when the direction regularizer is expressed in the same units.
+
+\begin{algorithm}[t]
+\caption{Synchronous continuous DPSO}
+\label{alg:continuous}
+\begin{algorithmic}[1]
+\REQUIRE $F,N,d,T,\omega,c_1,c_2,\eta,\beta,\nu,\epsilon$
+\STATE Draw $z_i$ independently and uniformly on $[0,1]^d$.
+\STATE Set $v_i=0$, $p_i=z_i$ and cache $F(p_i)$ for all $i$.
+\STATE Set $g$ to the position with the lowest cached score.
+\FOR{$t=0,\ldots,T-1$}
+  \STATE Freeze $g$ and compute $h_t=(1-t/T)^2$.
+  \FOR{each particle $i$ in parallel}
+    \STATE Draw $r_1,r_2,r_3$ and apply Eqs.~\eqref{eq:gate}--\eqref{eq:update}.
+    \STATE Evaluate $F(z_i^+)$ once and store the new state.
+    \IF{$F(z_i^+)<F(p_i)$}
+      \STATE Replace $p_i$ and its cached score.
+    \ENDIF
+  \ENDFOR
+  \STATE Replace $g$ by the best record if strictly better.
+\ENDFOR
+\RETURN $\ell+Sg$ and $F(g)$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Cost.}
+Algorithm~\ref{alg:continuous} makes $N(T+1)$ objective calls. With evaluation cost $C_f$, the work per iteration is $\Theta(N(d+C_f))$ and the persistent state occupies $\Theta(Nd)$ words. Each particle compares itself only to $g$. A comparison with every other particle would change this accounting. These work bounds imply no fixed percentage for elapsed-time overhead.
+
+\section{What Repulsion Can Guarantee}
+\label{sec:theory}
+
+\begin{proposition}[Changes of units]
+\label{prop:units}
+Let $x'=Ax+b$ for positive diagonal $A$, with bounds transformed accordingly and $f'(x')=f(A^{-1}(x'-b))$. Under coupled draws, Algorithm~\ref{alg:continuous} yields identical normalized trajectories and corresponding physical records in exact arithmetic.
+\end{proposition}
+\begin{proof}
+The new width matrix is $AS$. Hence
+$(AS)^{-1}(x'-A\ell-b)=S^{-1}(x-\ell)$.
+The normalized objectives and initial states agree. Equations~\eqref{eq:gate}--\eqref{eq:update} use only normalized quantities and common draws. Identical scores and tie handling preserve equality at selection, proving the claim by induction.
+\end{proof}
+
+For example, changing a domain width from $10$ to $1$ multiplies a fixed physical amplitude's normalized size by ten. Adjusting only the kernel bandwidth leaves this effect intact. Proposition~\ref{prop:units} concerns translations and positive coordinate scalings. General rotations need not preserve coordinatewise clipping.
+
+\begin{proposition}[Perturbation and exact collapse]
+For a given state and common draws, the one-step position difference from unmodulated PSO has norm at most $\eta h_t K_i$. Its conditional expected squared norm is at most $\eta^2 h_t^2 K_i^2/3$. A state with all $z_i=p_i=g$ and $v_i=0$ is absorbing.
+\end{proposition}
+\begin{proof}
+Both clips are Euclidean projections onto boxes and hence nonexpansive. Apply this twice and use $\|m_i\|\le\eta h_t r_3 K_i$ and $\E r_3^2=1/3$. At exact collapse all displacement terms vanish, including the numerator in Eq.~\eqref{eq:mod}.
+\end{proof}
+
+Thus even a bounded intervention can dominate a small base velocity. It cannot restart a completely stationary swarm. The next result quantifies how much forcing can remain at the end of a run in a tractable local model.
+
+\begin{theorem}[Terminal error at a fixed attractor]
+\label{thm:terminal}
+Consider the auxiliary dynamics of Eqs.~\eqref{eq:base}--\eqref{eq:update} with both clips removed and $p_i=g=a$ fixed throughout. Let $\omega=0.7298$, $c_1=c_2=1.49618$, and $Y_t=(z_i^{(t)}-a,v_i^{(t)})$. For an initial state of finite second moment independent of future draws, there exist constants $C<\infty$ and $0<q<1$ independent of $T,d,\eta$ such that
+\begin{equation}
+\big(\E\|Y_T\|^2\big)^{1/2}
+\le C q^T\big(\E\|Y_0\|^2\big)^{1/2}+C\eta T^{-2}.
+\label{eq:bound}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+For one coordinate, let $\phi=c_1r_1+c_2r_2$. The homogeneous transition and the input vector are
+\[
+A_\phi=\begin{pmatrix}1-\phi&\omega\\-\phi&\omega\end{pmatrix},
+\qquad B=(1,1)^\top .
+\]
+Writing $c=c_1=c_2$ gives $\E\phi=c$ and $\E\phi^2=7c^2/6$. Take
+\[
+P=\begin{pmatrix}42.347&-14.236\\-14.236&17.951\end{pmatrix}.
+\]
+Direct substitution gives $11 I\preceq P\preceq49 I$ and
+$P-\E[A_\phi^\top P A_\phi]\succeq0.99 I$
+(Appendix~\ref{app:certificate}). Sum the $P$-quadratic forms over coordinate pairs and take the square root of their expectation, denoted $L_t$. Independence of fresh draws from the current state contracts the homogeneous part by $q=\sqrt{1-0.99/49}$. The triangle inequality in this weighted $L^2$ space gives
+\[
+ L_{t+1}\le q L_t + \sqrt{B^\top P B}\,\eta h_t .
+\]
+No independence between the input and the state is needed. Iterating, the input sum satisfies
+\[
+ \sum_{t=0}^{T-1}q^{T-1-t} h_t
+ \le \frac{1}{T^2}\sum_{k=1}^\infty k^2q^{k-1}
+ =\frac{1+q}{T^2(1-q)^3}.
+\]
+Equivalence of the two norms proves Eq.~\eqref{eq:bound}.
+\end{proof}
+
+The result bounds root mean square distance to the fixed point, which can be suboptimal. With constant amplitude the same argument gives an $O(\eta)$ upper bound on the forcing contribution. Neither bound implies a positive error floor. Selection, a moving leader and active clipping fall outside the auxiliary model.
+
+\section{Numerical Experiments}
+\label{sec:experiments}
+
+\paragraph{Design.}
+We include all 20 functions classified as multimodal in our registry of standard benchmark families \citep{jamil2013literature}. We chose this group after observing that repulsion helped more often on multimodal functions in a broader sweep. The comparison is exploratory. We use $d\in\{10,30,50\}$ and 30 paired runs per function and dimension. Each run uses 40 particles and 1,000 iterations, or 40,040 objective evaluations including initialization. We fix $\omega=0.7298$, $c_1=c_2=1.49618$, $\nu=0.2$, $\beta=0.1$ and $\epsilon=10^{-9}$ in normalized coordinates.
+
+\paragraph{Factorial comparison.}
+All boxes in the registry have a common width $W$ across their coordinates. We compare PSO ($\eta=0$) to four DPSO conditions. \emph{Fixed} uses $\eta=1/W$ and $h_t=1$, giving a constant physical amplitude of one. \emph{Decay} changes only $h_t$ to the quadratic schedule. \emph{Scaled} sets $\eta=0.1$ and $h_t=1$. \emph{Scaled + decay} combines both changes. The two amplitude rules coincide on a box of width ten. We hold the scaled coefficient at $0.1$ across functions. All methods use the same normalized regularizer and random draws. We use double precision and report the median incumbent objective over the 30 runs.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\foreach \x/\col/\style/\txt in {0/ink/dashed/PSO,2/rust/densely dotted/Fixed,4.25/sea/solid/Scaled + decay}{
+  \draw[\col,\style,very thick] (\x,0) -- +(0.56,0) node[right,black]{\txt};
+}
+\begin{scope}[shift={(0,-3.05)},x=0.0079cm,y=0.018154cm]
+\draw[black!14] (0,0) node[left,black]{0} -- (900,0);
+\draw[black!14] (0,30) node[left,black]{30} -- (900,30);
+\draw[black!14] (0,60) node[left,black]{60} -- (900,60);
+\draw[black!14] (0,90) node[left,black]{90} -- (900,90);
+\draw[black!14] (0,120) node[left,black]{120} -- (900,120);
+\node[below] at (0,0) {100};
+\node[below] at (150,0) {250};
+\node[below] at (300,0) {400};
+\node[below] at (450,0) {550};
+\node[below] at (600,0) {700};
+\node[below] at (750,0) {850};
+\node[below] at (900,0) {1000};
+\node[anchor=south west,font=\small\bfseries] at (0,130) {Rastrigin};
+\draw[very thick,ink,dashed] plot coordinates {
+(0,81.359) (25,68.38) (50,62.261) (75,59.634) (100,55.678) (125,55.393) (150,55.273) (175,55.234) (200,55.224) (225,55.221) (250,55.221) (275,55.22) (300,55.22) (325,55.22) (350,55.22) (375,55.22) (400,55.22) (425,55.22) (450,55.22) (475,55.22) (500,55.22) (525,55.22) (550,55.22) (575,55.22) (600,55.22) (625,55.22) (650,55.22) (675,55.22) (700,55.22) (725,55.22) (750,55.22) (775,55.22) (800,55.22) (825,55.22) (850,55.22) (875,55.22) (900,55.22) };
+\draw[very thick,rust,densely dotted] plot coordinates {
+(0,117.53) (25,99.299) (50,93.158) (75,85.956) (100,81.279) (125,80.17) (150,77.906) (175,73.543) (200,72.653) (225,71.258) (250,67.555) (275,67.509) (300,66.266) (325,64.666) (350,64.666) (375,61.19) (400,60.508) (425,60.19) (450,58.253) (475,58.039) (500,58.039) (525,58.039) (550,58.039) (575,57.045) (600,56.484) (625,56.484) (650,56.484) (675,56.317) (700,56.317) (725,55.538) (750,53.065) (775,52.293) (800,52.081) (825,52.081) (850,50.618) (875,50.618) (900,50.618) };
+\draw[very thick,sea] plot coordinates {
+(0,122.94) (25,107.32) (50,96.234) (75,90.483) (100,84.578) (125,78.095) (150,75.919) (175,71.194) (200,69.014) (225,66.157) (250,65.017) (275,61.362) (300,57.677) (325,56.491) (350,54.55) (375,52.436) (400,51.274) (425,49.388) (450,48.612) (475,46.834) (500,45.92) (525,44.863) (550,43.004) (575,42.655) (600,42.186) (625,41.86) (650,41.501) (675,40.79) (700,40.209) (725,40.064) (750,39.939) (775,39.888) (800,39.843) (825,39.815) (850,39.34) (875,39.317) (900,39.307) };
+\end{scope}
+\begin{scope}[shift={(0,-6.45)},x=0.0079cm,y=0.472cm]
+\draw[black!14] (0,0) node[left,black]{0} -- (900,0);
+\draw[black!14] (0,1) node[left,black]{1} -- (900,1);
+\draw[black!14] (0,2) node[left,black]{2} -- (900,2);
+\draw[black!14] (0,3) node[left,black]{3} -- (900,3);
+\draw[black!14] (0,4) node[left,black]{4} -- (900,4);
+\draw[black!14] (0,5) node[left,black]{5} -- (900,5);
+\node[below] at (0,0) {100};
+\node[below] at (150,0) {250};
+\node[below] at (300,0) {400};
+\node[below] at (450,0) {550};
+\node[below] at (600,0) {700};
+\node[below] at (750,0) {850};
+\node[below] at (900,0) {1000};
+\node[anchor=south west,font=\small\bfseries] at (0,5) {Ackley};
+\draw[very thick,ink,dashed] plot coordinates {
+(0,3.5584) (25,2.8298) (50,2.3068) (75,1.9558) (100,1.8229) (125,1.7229) (150,1.6701) (175,1.5855) (200,1.5107) (225,1.5041) (250,1.5025) (275,1.502) (300,1.5018) (325,1.5018) (350,1.4239) (375,1.4214) (400,1.4212) (425,1.4212) (450,1.4211) (475,1.4211) (500,1.4211) (525,1.4211) (550,1.4211) (575,1.4211) (600,1.4211) (625,1.4211) (650,1.4211) (675,1.4211) (700,1.4211) (725,1.4211) (750,1.4211) (775,1.4211) (800,1.4211) (825,1.4211) (850,1.4211) (875,1.4211) (900,1.4211) };
+\draw[very thick,rust,densely dotted] plot coordinates {
+(0,3.9332) (25,3.0414) (50,2.5198) (75,2.1152) (100,1.6563) (125,1.4821) (150,1.2529) (175,1.0029) (200,0.84178) (225,0.70826) (250,0.67932) (275,0.67442) (300,0.67047) (325,0.64727) (350,0.62138) (375,0.61677) (400,0.5936) (425,0.57653) (450,0.57163) (475,0.57163) (500,0.56871) (525,0.53596) (550,0.53016) (575,0.53016) (600,0.53016) (625,0.51016) (650,0.49309) (675,0.49309) (700,0.4889) (725,0.48542) (750,0.46924) (775,0.46665) (800,0.46665) (825,0.46121) (850,0.46121) (875,0.45685) (900,0.45685) };
+\draw[very thick,sea] plot coordinates {
+(0,4.9527) (25,4.5116) (50,4.2409) (75,3.949) (100,3.7313) (125,3.5209) (150,3.3787) (175,3.2251) (200,3.0123) (225,2.9256) (250,2.7558) (275,2.5986) (300,2.4357) (325,2.2777) (350,2.0879) (375,1.8571) (400,1.6702) (425,1.5515) (450,1.4001) (475,1.1565) (500,1.0382) (525,0.92503) (550,0.80794) (575,0.73595) (600,0.61409) (625,0.51983) (650,0.42226) (675,0.33515) (700,0.27758) (725,0.20979) (750,0.16241) (775,0.11493) (800,0.079969) (825,0.053484) (850,0.033129) (875,0.018288) (900,0.0099788) };
+\end{scope}
+\node at (3.55,-7.1) {Iteration};
+\end{tikzpicture}
+\caption{Median best objective at 25-step intervals from step 100 in 30 dimensions. Lower is better. The ordering at step 100 reverses by step 1,000 on both functions.}
+\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Number of settings out of 60 with a strictly lower median objective than PSO. Bold marks the most wins in each column. Green marks DPSO variants that beat PSO in more than half the settings.}
+\label{tab:wins}
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+Amplitude policy & Step 100 & Step 1,000\\
+\midrule
+Fixed & \textbf{16} & 25\\
+Decay & 14 & \cellcolor{win}39\\
+Scaled & 9 & 20\\
+Scaled + decay & 12 & \cellcolor{win}\textbf{41}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Results}
+
+\paragraph{Decay accounts for most of the improvement.}
+Adding decay improves the final median relative to constant modulation in 46 of 60 settings for unit physical amplitude and 51 of 60 for scaled amplitude. Scaled DPSO with decay beats PSO in 41 of 60 settings (Table~\ref{tab:wins}). It wins 9 of 20 at $d=10$ and 16 of 20 at each higher dimension. Appendix~\ref{app:full} reports all comparisons, including paired win counts. Median and paired wins can differ.
+
+\paragraph{The available budget changes the choice.}
+On 30-dimensional Rastrigin at step 100, PSO reaches a median of 81.36 and scaled DPSO with decay reaches 122.94. By step 1,000, the corresponding medians and interquartile ranges are $55.22$ $[46.02,70.14]$ and $39.31$ $[31.34,49.25]$. The combined method wins 22 of 30 pairs. On 30-dimensional Ackley it wins 26 pairs, with a median of $0.00998$ against $1.42$ for PSO. Figure~\ref{fig:curves} shows the crossover for both objectives. Step 100 is a checkpoint of a schedule designed for 1,000 steps. Restarting with $T=100$ would produce a different trajectory.
+
+\paragraph{Scale invariance and accuracy are distinct.}
+On 30-dimensional Schwefel, scaled constant modulation improves the median from 4,988 for fixed DPSO to 2,460. On Ackley at the same dimension it worsens the median from 0.457 to 3.16. Scaling makes the result insensitive to the units of a given objective, but the appropriate relative amplitude can still vary across objectives. Even with decay, DPSO loses all 30 paired runs on 10-dimensional Ackley, where PSO reaches a median of zero.
+
+\subsection{Can Local Refinement Recover Precision?}
+\label{sec:refinement}
+
+We repeat the comparison on all 60 settings with 30 fresh runs per setting. Full PSO and scaled DPSO with decay use 1,000 swarm updates. The refined variants use 750 updates followed by 10,000 evaluations for coordinate probes and quadratic interpolation around the best point. DPSO decays over the actual swarm horizon. Both hybrids use the same refinement rule (Appendix~\ref{app:refine}).
+
+\begin{table}[t]
+\centering
+\caption{Comparison of medians on the second set of runs. Wins favor the first method. Bold marks the larger count between wins and losses. Green marks a winning DPSO variant. D denotes scaled DPSO with decay, P denotes PSO and $+$ denotes local refinement.}
+\label{tab:refinement}
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr}
+\toprule
+Comparison & Wins & Ties & Losses \\
+\midrule
+D vs. P & \cellcolor{win}\textbf{41} & 0 & 19 \\
+D+ vs. D & \cellcolor{win}\textbf{44} & 0 & 16 \\
+P+ vs. P & \textbf{50} & 7 & 3 \\
+D+ vs. P & \cellcolor{win}\textbf{53} & 5 & 2 \\
+D+ vs. P+ & \cellcolor{win}\textbf{43} & 10 & 7 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Refined DPSO beats standard PSO in 53 settings, but refinement alone improves PSO in 50 (Table~\ref{tab:refinement}). When both receive refinement, DPSO wins 43 settings, ties 10 and loses 7. The corresponding counts are 12/5/3 in 10 dimensions, 16/3/1 in 30 and 15/2/3 in 50.
+
+Counting medians $a,b$ as tied whenever $|a-b|\le 10^{-10}\max(1,|a|,|b|)$ yields 39 wins, 17 ties and 4 losses for refined DPSO against refined PSO. Across 2,000 paired bootstrap resamples of run indices, the central 95\% range of exact wins minus losses is approximately 23 to 38. This describes sensitivity to run selection on the same functions.
+
+On 30-dimensional Ackley both hybrids reach a median of zero. On Rastrigin, refined DPSO achieves $43.78$ against $58.20$ for refined PSO, though full-budget DPSO does better still at $38.80$. On Levy, shortening the swarm phase and adding refinement raises the DPSO median from $0.681$ to $1.73$. Finding a better basin can be worth more than refining the current leader.
+
+\subsection{Comparison with Other Optimizers}
+\label{sec:baselines}
+
+To separate the effects of swarm dynamics from the evaluation budget, we compare against uniform random search, differential evolution (DE) \citep{storn1997differential} and the covariance matrix adaptation evolution strategy (CMA-ES) \citep{hansen2016cma}. All use 40,040 objective calls per run and the same 30 run indices as Table~\ref{tab:refinement}. We fix the configurations across functions, with no restarts or additional local search (Appendix~\ref{app:baselines}).
+
+\begin{table}[t]
+\centering
+\caption{Wins, ties and losses against each baseline across 60 settings. D denotes scaled DPSO with decay and D+ includes local refinement. Bold marks the larger of wins and losses per cell. Green indicates more DPSO wins than losses.}
+\label{tab:baselines}
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr}
+\toprule
+Baseline & D & D+ \\
+\midrule
+Uniform search & \cellcolor{win}\textbf{60}/0/0 & \cellcolor{win}\textbf{60}/0/0 \\
+DE & 26/0/\textbf{34} & \cellcolor{win}\textbf{40}/4/16 \\
+CMA-ES & 21/0/\textbf{39} & \cellcolor{win}\textbf{32}/6/22 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:baselines} isolates how the choice of baseline affects the conclusion. Without local refinement, DPSO wins fewer than half the settings against DE and CMA-ES. Refinement raises the win counts to 40 and 32, respectively. Using the tolerance from Section~\ref{sec:refinement}, refined DPSO records 35/10/15 against DE and 23/18/19 against CMA-ES. The latter comparison is sensitive to small differences. At $d=50$, CMA-ES wins 10 settings against refined DPSO, ties one and loses nine.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.187cm,y=0.49cm,font=\footnotesize]
+\fill[sea] (0,7.05) rectangle (1.35,7.53);
+\node[right] at (1.5,7.29) {Sole best};
+\fill[ink!22] (13,7.05) rectangle (14.35,7.53);
+\node[right] at (14.5,7.29) {Tied for best};
+\node[font=\footnotesize\bfseries] at (29,7.29) {Total};
+\foreach \tick in {0,5,10,15,20,25}{
+  \draw[black!15] (\tick,-0.5) -- (\tick,6.5);
+  \node[below,text=black!70] at (\tick,-0.5) {\tick};
+}
+\foreach \method/\sole/\shared/\row in {
+  Refined DPSO/14/12/6, CMA-ES/20/6/5, Refined PSO/4/10/4,
+  DE/5/4/3, DPSO/5/0/2, PSO/0/5/1, Uniform/0/0/0}{
+  \pgfmathtruncatemacro{\total}{\sole+\shared}
+  \node[left] at (0,\row) {\method};
+  \ifnum\sole>0
+    \fill[sea] (0,\row-0.35) rectangle (\sole,\row+0.35);
+    \node[white] at (\sole/2,\row) {\sole};
+  \fi
+  \ifnum\shared>0
+    \fill[ink!22] (\sole,\row-0.35) rectangle (\total,\row+0.35);
+    \node at (\sole+\shared/2,\row) {\shared};
+  \fi
+  \node[font=\footnotesize\bfseries] at (29,\row) {\total};
+}
+\node at (13,-1.7) {Settings with the lowest median};
+\end{tikzpicture}
+\caption{Best median objective among seven methods across 60 settings. Each tied method receives credit. DPSO uses scaled repulsion with decay.}
+\label{fig:best}
+\end{figure}
+
+Figure~\ref{fig:best} separates outright wins from ties. Refined DPSO and CMA-ES each attain the lowest median in 26 settings. Refined DPSO is the sole winner in 14 settings and CMA-ES in 20. For example, at $d=30$ CMA-ES wins on Rastrigin, DE wins on Pinter and refined DPSO wins on Whitley (Appendix~\ref{app:full}).
+
+\subsection{Multiple Leaders and Adaptive Refinement}
+\label{sec:multi}
+
+Can delaying agreement on a leader improve the basin we refine? Can recent progress tell us when to stop the swarm? We vary these choices independently, using the same random streams as the refinement study. We also run the combined policy with zero repulsion to isolate the contribution of DPSO.
+
+\paragraph{Multiple leaders.}
+We split the 40 particles into four fixed groups of ten. For the first 375 updates, each group uses its best personal record in place of $g$ for social attraction, the similarity gate and the direction of repulsion. We track the global record throughout. From update 376 onward, all particles follow this record. Groups may discover the same basin.
+
+\paragraph{When to refine.}
+Let $b_t$ be the best objective after $t$ updates and let $\Delta_t=b_{t-125}-b_t$. At $t=625$ and, if reached, $t=750$, we continue for another 125 updates only if
+\[
+    \Delta_t > \rho\,\Delta_{t-125}.
+\]
+We switch to refinement at the first failed comparison or at update 875. The fixed control switches at 750. All DPSO arms use $h_t=\max(1-t/750,0)^2$ for zero-based step $t$. This keeps the trajectories identical up to the first decision for a given topology. Every remaining call goes to the procedure in Appendix~\ref{app:refine}.
+
+\begin{proposition}[Budget and objective scaling]
+If the switch occurs after $s$ updates, the hybrid uses exactly $40{,}040$ evaluations. In exact arithmetic a change $f\mapsto af+c$, $a>0$, preserves the switch time and all proposed points under coupled draws.
+\end{proposition}
+\begin{proof}
+Initialization and updates cost $40(1+s)$ calls. The local procedure spends $40(1000-s)$, including the incomplete final round. All record comparisons are unchanged and all gains scale by $a$, so the same leaders and switch time follow by induction. The quadratic interpolation uses ratios of score differences. Scaling cancels, preserving curvature signs, proposals and selection.
+\end{proof}
+
+\begin{table*}[t]
+\centering
+\caption{Wins, ties and losses for the first method in each pair. D+ uses a single leader and 10,000 refinement calls. Combined uses four initial groups and the slowdown rule. Matched PSO uses both changes with zero repulsion. Bold marks the larger count of wins or losses. Green marks more wins than losses.}
+\label{tab:multi}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrr}
+\toprule
+& \multicolumn{2}{c}{Original (60 settings)} & \multicolumn{2}{c}{Transformed (15 settings)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Comparison & Exact & With tolerance & Exact & With tolerance \\
+\midrule
+Multiple leaders vs. D+ & 20/14/\textbf{26} & 17/21/\textbf{22} & 3/3/\textbf{9} & 3/3/\textbf{9} \\
+Adaptive refinement vs. D+ & 10/24/\textbf{26} & 5/35/\textbf{20} & 3/9/3 & 2/11/2 \\
+Combined vs. D+ & 19/13/\textbf{28} & 16/20/\textbf{24} & 4/3/\textbf{8} & 4/3/\textbf{8} \\
+\midrule
+Combined vs. matched PSO & \cellcolor{win}\textbf{34}/14/12 & \cellcolor{win}\textbf{31}/20/9 & \cellcolor{win}\textbf{9}/4/2 & \cellcolor{win}\textbf{9}/4/2 \\
+Combined vs. standard PSO & \cellcolor{win}\textbf{49}/5/6 & \cellcolor{win}\textbf{43}/11/6 & \cellcolor{win}\textbf{9}/1/5 & \cellcolor{win}\textbf{8}/2/5 \\
+Combined vs. refined PSO & \cellcolor{win}\textbf{35}/11/14 & \cellcolor{win}\textbf{31}/17/12 & \cellcolor{win}\textbf{7}/3/5 & \cellcolor{win}\textbf{7}/3/5 \\
+Combined vs. DE & \cellcolor{win}\textbf{38}/4/18 & \cellcolor{win}\textbf{33}/10/17 & 5/1/\textbf{9} & 5/1/\textbf{9} \\
+Combined vs. CMA-ES & \cellcolor{win}\textbf{31}/5/24 & 20/19/\textbf{21} & 4/0/\textbf{11} & 2/2/\textbf{11} \\
+\midrule
+D+ vs. DE & \cellcolor{win}\textbf{40}/4/16 & \cellcolor{win}\textbf{35}/10/15 & 7/1/7 & 7/1/7 \\
+D+ vs. CMA-ES & \cellcolor{win}\textbf{32}/6/22 & \cellcolor{win}\textbf{23}/18/19 & 4/0/\textbf{11} & 2/2/\textbf{11} \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\paragraph{Evaluation.}
+A pilot continued after any strict improvement ($\rho=0$). We then set $\rho=1/2$ to detect slowing progress. We retained the original 60 settings for development and drew 15 fresh shifted and rotated instances for a separate check. Each setting uses 30 runs. Appendix~\ref{app:transforms} details the transformations.
+
+In the pilot, the grouped swarm continued to step 875 in 1,693 of 1,800 runs on the original suite. It won 19 settings against D+, tied 13 and lost 28. The slowdown rule spread the switches across steps 625, 750 and 875 (1,069, 402 and 329 runs, respectively).
+
+Table~\ref{tab:multi} separates the effects of the two changes. Multiple leaders alone win 20 settings against D+ and lose 26. Adaptive refinement alone wins only ten. Combining the changes gives the same aggregate 19/13/28 as the pilot despite a substantial shift in the allocation of calls. Against CMA-ES, the combined method has more wins than losses under exact comparison, but one more loss than win with the tolerance from Section~\ref{sec:refinement}.
+
+On the transformed instances, the combined method beats matched PSO in nine settings and loses two, yet loses eight to D+ and eleven to CMA-ES. This comparison favors repulsion under a common switching rule. The two methods can still switch at different times because their progress differs.
+
+\subsection{Learning Directions from Personal Records}
+\label{sec:covariance}
+
+The gap to CMA-ES on transformed problems motivates two separate questions. Does the shape of the swarm tell us which records are close? Does it identify directions along which local search can make accurate predictions?
+
+\paragraph{Covariance gate.}
+Let $B$ be the empirical covariance of the personal records in normalized coordinates. Set $R=dB/\operatorname{tr}(B)$ if the trace is positive and $R=I$ otherwise. Starting from $C=I$, refresh the shape before every block of 25 swarm updates by
+\[
+ C \gets 0.8 C + 0.1(I+R).
+\]
+For $a_i=p_i-g$, use the gate
+\[
+ K_i(C)=\exp\left(-\frac{a_i^\top C^{-1}a_i}{2\beta^2 d}\right).
+\]
+This retains the Gaussian KL interpretation with common covariance $\beta^2 d C$. The direction in Eq.~\eqref{eq:mod} stays radial. Holding distance fixed, a record along a high-variance direction receives stronger repulsion.
+
+\begin{proposition}[Shape and symmetry]
+At every refresh, $\operatorname{tr}(C)=d$ and
+$\frac12 I\preceq C\preceq\frac{d+1}{2}I$. Rotating the entire record history and leader by an orthogonal matrix preserves the gate.
+\end{proposition}
+\begin{proof}
+$R$ has trace $d$ and eigenvalues in $[0,d]$. The refresh is a convex combination of $C$ and $(I+R)/2$, so induction gives both bounds, even for $N<d$. Under a rotation $Q$, each refresh maps $C$ to $QCQ^\top$. Substituting $Qa_i$ in the quadratic form proves the claim.
+\end{proof}
+
+The gate alone has this symmetry. Coordinatewise random factors and clipping can change the trajectory under rotation. A dense gate costs $O(Nd^2)$ per update and $O(Nd^2+d^3)$ per refresh, with $O(d^2)$ additional storage.
+
+\paragraph{Principal directions.}
+We refresh $C$ once more at the switch to refinement. Let the rows of $U$ be its orthonormal eigenvectors, ordered by decreasing eigenvalue. We probe along these directions, fit each parabola only when both probes are feasible and curvature is positive, and map the joint offset back with $U^\top$ before projection. Clipped probes remain eligible for selection. The following result quantifies what a good basis can buy.
+
+\begin{proposition}[One refinement round]
+\label{prop:axes}
+Consider a strictly convex quadratic with feasible minimizer $x_*$ at its stationary point. Let $H$ be its Hessian in the probe basis, $D=\operatorname{diag}(H_{11},\ldots,H_{dd})$ and $A=D^{-1/2}HD^{-1/2}$. Suppose a full round requires no clipping of probes, fitted offsets or joint proposal. For the returned point $x^+$ and gap $L(x)=F(x)-F(x_*)$,
+\[
+ L(x^+)\le \min\{1,\|I-A\|_2^2\}\,L(x).
+\]
+\end{proposition}
+\begin{proof}
+Write $e=U(x-x_*)$. Exact interpolation along each axis gives joint error $e'=e-D^{-1}He$. With $y=D^{1/2}e$, we have $D^{1/2}e'=(I-A)y$ and $2L(x)=y^\top Ay$. Diagonalizing $A$ shows that each term in this quadratic form is multiplied by $(1-\lambda_j(A))^2$. Selection also retains the incumbent whenever it is better.
+\end{proof}
+
+An eigenbasis of the Hessian gives $A=I$ and solves this quadratic in one round. Personal records can instead reflect several basins or a boundary, so their covariance need not recover that basis.
+
+\begin{table*}[t]
+\centering
+\caption{Covariance experiment. Entries count wins, ties and losses of the first method. D+ uses the original gate and coordinate probes. Gate and Axes change one component each. Both changes are active in the remaining comparisons. The second column of each pair applies the tolerance in Section~\ref{sec:refinement}. Bold marks the larger of wins and losses, green a positive balance. Dashes indicate unmeasured comparisons.}
+\label{tab:covariance}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{Original (60)} & \multicolumn{2}{c}{Shift only (15)} & \multicolumn{2}{c}{Shift and rotation (15)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Comparison & Exact & Tolerant & Exact & Tolerant & Exact & Tolerant \\
+\midrule
+Gate vs. D+ & 21/18/21 & 14/27/\textbf{19} & 2/6/\textbf{7} & 2/6/\textbf{7} & 5/4/\textbf{6} & 5/4/\textbf{6} \\
+Axes vs. D+ & 7/15/\textbf{38} & 4/25/\textbf{31} & 2/7/\textbf{6} & 1/10/\textbf{4} & \cellcolor{win}\textbf{4}/9/2 & \cellcolor{win}\textbf{4}/10/1 \\
+Both vs. D+ & 14/12/\textbf{34} & 11/20/\textbf{29} & 2/5/\textbf{8} & 2/6/\textbf{7} & 5/4/\textbf{6} & 5/4/\textbf{6} \\
+Both vs. PSO with axes & \cellcolor{win}\textbf{42}/7/11 & \cellcolor{win}\textbf{40}/13/7 & \cellcolor{win}\textbf{12}/2/1 & \cellcolor{win}\textbf{11}/3/1 & \cellcolor{win}\textbf{8}/2/5 & \cellcolor{win}\textbf{8}/2/5 \\
+Both vs. refined PSO & \cellcolor{win}\textbf{34}/8/18 & \cellcolor{win}\textbf{32}/14/14 & \cellcolor{win}\textbf{9}/4/2 & \cellcolor{win}\textbf{9}/5/1 & \cellcolor{win}\textbf{8}/2/5 & \cellcolor{win}\textbf{8}/2/5 \\
+Both vs. DE & \cellcolor{win}\textbf{37}/4/19 & \cellcolor{win}\textbf{32}/10/18 & --- & --- & 6/1/\textbf{8} & 6/1/\textbf{8} \\
+Both vs. CMA-ES & 28/4/28 & 22/14/\textbf{24} & --- & --- & 4/0/\textbf{11} & 2/2/\textbf{11} \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\paragraph{Does the learned basis transfer?}
+We vary the gate and refinement basis independently while holding the switch at 750 updates. To isolate rotation, we also evaluate $f(x-u)$ with the same shifts $u$ and seeds used for $f(Q(x-u))$ (Appendix~\ref{app:covariance}). Adding the rotation raises the median loss on nine settings, leaves five tied and lowers one for both D+ and the joint variant. This comparison includes three dimensions of the radial Salomon function.
+
+On the original suite, the covariance gate breaks even against D+ while changing only the refinement basis incurs 38 losses (Table~\ref{tab:covariance}). On rotated instances the basis alone improves four medians. Three wins come from Pinter, including a decrease from $2044.37$ to $2028.39$ at $d=30$. The remaining win comes from Griewank at $d=50$. With both changes, the comparison against CMA-ES remains at four wins and eleven losses. A rotation-invariant gate does not resolve the overall sensitivity to rotation.
+
+\section{Comparisons with Competition Solvers}
+\label{sec:competition}
+
+How far does the advantage over standard PSO extend? We compare refined DPSO (D+) with the four highest-ranked entries in the bound-constrained single-objective track of CEC 2026 \citep{qiao2026competition}. We use the 27 simple multimodal, hybrid and composition problems (CEC 2017 F4--F30) in 30 dimensions. We compare median objective errors on this subset. The official competition used all 29 eligible problems and scored both speed and accuracy.
+
+At 300,000 evaluations, D+ loses to RDE26 on 26 problems and ties on one. This motivated a hybrid experiment on the same problems. We also test transfer to the two multimodal groups of BBOB (F15--F24) at 10 and 20 dimensions.
+
+\paragraph{Differential evolution on personal records.}
+The hybrid H alternates a DPSO update with a generation of current-to-$p$-best differential evolution \citep{zhang2009jade}. For each particle, draw $q$ uniformly from the best fifth of the personal records. Draw two distinct indices $a,b$ uniformly excluding $i$, independently of $q$. With one independent $F_i\sim U[0.4,0.9]$ per particle, form
+\[
+   y_i=p_i+F_i\big[(q-p_i)+(p_a-p_b)\big].
+\]
+Reflect out-of-bounds coordinates and cross the result with $p_i$ at rate $0.9$, forcing one randomly chosen coordinate from the mutant. Evaluate the trial once. On strict improvement replace both the current position and record with the trial and reset velocity to zero. Otherwise preserve the particle. Update the global best synchronously. The decay clock advances on both kinds of update. H0 sets the repulsion amplitude to zero and keeps every other operation.
+
+\begin{table*}[t]
+\centering
+\caption{CEC F4--F30. Wins, ties and losses for refined DPSO (D+) and the hybrid (H) against each comparator. Bold marks the larger of wins and losses. Green marks more wins than losses. Dashes indicate unavailable or self comparisons. A short run has a dedicated 39,900-call budget. A checkpoint samples a run configured for 300,000 calls.}
+\label{tab:cec}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrr}
+\toprule
+ & \multicolumn{2}{c}{39,900 evaluations} & \multicolumn{2}{c}{300,000 evaluations}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Comparator & D+ & H & D+ & H\\
+\midrule
+D+ & --- & \cellcolor{win}\textbf{21}/0/6 & --- & \cellcolor{win}\textbf{21}/0/6\\
+H0 & 11/0/\textbf{16} & \cellcolor{win}\textbf{20}/1/6 & 12/0/\textbf{15} & \cellcolor{win}\textbf{20}/1/6\\
+RDE26 (short run) & 0/0/\textbf{27} & 1/0/\textbf{26} & --- & ---\\
+RDE26 (checkpoint / final) & 9/0/\textbf{18} & 13/0/\textbf{14} & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+DE-2LS (checkpoint / final) & 11/0/\textbf{16} & \cellcolor{win}\textbf{21}/0/6 & 1/0/\textbf{26} & 0/2/\textbf{25}\\
+RDEx (checkpoint / final) & 11/0/\textbf{16} & \cellcolor{win}\textbf{21}/0/6 & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+L-SRTDE (checkpoint / final) & \cellcolor{win}\textbf{14}/0/13 & \cellcolor{win}\textbf{22}/0/5 & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+ATDE & --- & --- & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\paragraph{Why the budget matters.}
+H improves on D+ on 21 of 27 problems at each budget (Table~\ref{tab:cec}). At 39,900 calls it beats the RDE26 checkpoint 13 times. When RDE26 also knows the short budget in advance, H wins only once, on F22 with median errors of $100$ and $100.001$. The two RDE26 comparisons use different runs and implementations of the evaluation harness. A checkpoint alone can give a misleading impression of short-run competitiveness.
+
+\paragraph{Transfer.}
+At 40,040 evaluations on BBOB, H wins 14 settings against D+, ties two and loses four. Against H0 the counts are 15/3/2. However, both D+ and H win only three of 20 comparisons against the archived BIPOP-CMA-ES runs \citep{hansen2009bipop}. The hybrid improves the swarm controls while the gap to specialized solvers remains substantial. Appendix~\ref{app:competition} details the comparisons.
+
+\subsection{Does Repulsion Help Adaptive DE?}
+\label{sec:ade}
+
+We replace the fixed DE schedule with success-history adaptation and linear population reduction \citep{tanabe2013shade,tanabe2014lshade}. Our control (A) uses current-to-$p$-best mutation, an archive of displaced records and the full budget for DE. This is a local implementation inspired by L-SHADE. We evaluate all three variants at the same budgets as H.
+
+Two variants let each target choose between DE and a swarm update. The probability of a swarm update follows its recent success rate relative to DE. One variant uses ordinary PSO (P). The other (G) adds decaying divergence-guided repulsion only after ten consecutive failures to improve that target's record. Comparing G with P isolates the effect of enabling repulsion, including changes to later choices. Comparing G with A tests the entire swarm mechanism. Appendix~\ref{app:ade} specifies the updates.
+
+At 300,000 calls, G beats H on 24 CEC problems but loses to A on 23 (Table~\ref{tab:ade}). A also beats H on 24 problems. On new BBOB instances 6--10, G wins only three settings against each adaptive control. Neither comparison reaches significance after correction. The advantage over H alone cannot establish a benefit from repulsion.
+
+\section{Limitations and Conclusion}
+
+Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. The results favor a single leader, a fixed switch at 750 updates and coordinate refinement. The covariance gate has equal numbers of exact wins and losses against the isotropic gate on the original suite. The benefit of repulsion in the alternating hybrid does not carry over reliably to adaptive DE. Even A loses to RDE26 on 21 of 27 problems at the larger budget. The fixed-attractor bound excludes moving records, clipping, differential evolution and refinement.
+
+These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. The initial comparisons used one configuration per baseline. The hybrid designs followed inspection of CEC results. We fixed all adaptive settings before evaluating BBOB instances 6--10. The transformed check reuses five function families and one new transformation per setting. It gives limited evidence about transfer to new tasks.
+
+\section*{Impact Statement}
+
+Black-box optimization can require expensive simulations or physical measurements. We count initialization and subsequent evaluations in the budget so that the cost of exploration is explicit. Applications with costly errors should validate the selected solution independently, especially when small differences in final precision affect feasibility.
+
+\section*{AI Disclosure Statement}
+
+OpenAI Codex assisted in preparing this manuscript, developing the normalized update, deriving proofs, identifying related work and designing the experiments. It wrote and ran the evaluation scripts, checked the results and drafted the text, figure and tables. This draft awaits independent author review of the mathematics, experiments, citations and conclusions.
+
+\bibliography{references}
+\bibliographystyle{icml2027}
+\clearpage
+\appendix
+\onecolumn
+\section{Checking the Stability Certificate}
+\label{app:certificate}
+
+Write $P=\left(\begin{smallmatrix}a&b\\b&d_0\end{smallmatrix}\right)$ and $s=a+2b+d_0$. Expanding the quadratic form in Theorem~\ref{thm:terminal} gives
+\[
+ \E[A_\phi^\top P A_\phi]=
+ \begin{pmatrix}
+ a-2(a+b)c+7sc^2/6 & \omega(a+b-sc)\\
+ \omega(a+b-sc)&\omega^2s
+ \end{pmatrix}.
+\]
+For the displayed decimal coefficients, $P$ has trace $60.298$ and both $P-11I$ and $49I-P$ have positive leading principal minors. Subtracting the expectation from $P$ gives diagonal entries in $(0.9999,1.0000)$ and $(1.0002,1.0003)$, respectively, and off-diagonal magnitude below $0.00022$. Diagonal dominance after subtracting $0.99 I$ proves the claimed inequality. The constants provide a conservative bound. The proof treats the attractor as fixed by construction. Conditioning a realized swarm on never improving its record could change the distribution of its random draws and would not justify the same proof.
+
+\section{Reproduction Details}
+\label{app:repro}
+
+\ificmlshowauthors
+The \href{https://github.com/Kleyt0n/dpso}{DPSO repository} includes the objective definitions and the experiment runners.
+\fi
+Run \texttt{uv run python -m experiments.factorial} from the repository root to save the five histories for each setting and print the subgroup counts in Table~\ref{tab:wins}. The checkpoint at step 100 uses the hundredth update of the full run. We used JAX 0.9.1 on CPU with 64-bit arithmetic enabled. For each setting, split \texttt{jax.random.key(42)} into 30 run keys. Split each run key into an initialization key and an iteration key. Split the latter into 1,000 keys. Use the first child of a two-way initialization split for the uniform positions and zero the velocities. Split each iteration key three ways for the two $40\times d$ matrices and the $40\times1$ column of uniforms. Reuse this stream across methods and settings. The 30 runs within a setting are the replication units. Comparisons across functions or dimensions are dependent.
+
+For exact implementation details, we used the translated normalized coordinate $y=x/W$ on $[\ell/W,u/W]$, evaluated $f(Wy)$ and called the repository's \texttt{dpso\_step} with its default bandwidth rule and $\texttt{c3}=\eta h_t$ inside a compiled scan. This coordinate differs from $z$ by a constant shift. The PSO control also takes the three-key path, with zero modulation. Store the incumbent objective after each update and take the median over run keys. All 9,000 factorial histories were checked for finite values and nonincreasing incumbent scores.
+
+\subsection{Local Refinement Protocol}
+\label{app:refine}
+
+Run \texttt{uv run python -m experiments.refinement} for Section~\ref{sec:refinement}. Use master seed 43 and the same key construction, coefficients and normalized boxes as above. The two shorter runs take the first 750 iteration keys. They use $T=750$ in the schedule, so a short DPSO run need not follow the first 750 steps of a long one. Set $B=10{,}000$ and $R=\lfloor B/(2d+1)\rfloor$. Start at the best normalized position $y$ with its cached value $F(y)$, writing $F$ here in the translated coordinates. At round $k=0,\ldots,R-1$ use radius $r=0.05\,(10^{-14})^{k/R}$. Evaluate the $2d$ box projections of $y\pm r e_j$ and let $a_j^\pm$ denote their objective values minus $F(y)$.
+
+When neither probe on axis $j$ requires clipping and $a_j^++a_j^->0$, fit a parabola through the center and the two probes. Its minimizer restricted to the probe interval gives the displacement
+\[
+ \delta_j = r\,\clip\left(\frac{a_j^- - a_j^+}{2(a_j^+ + a_j^-)},-1,1\right).
+\]
+Set $\delta_j=0$ on all other axes. Evaluate the projected joint proposal $y+\delta$ once. Retain the lowest score among the incumbent, all positive probes, all negative probes and the joint proposal, in that order for ties. Use the remaining $B-R(2d+1)$ calls for the first probes in the same order at $k=R$, retaining strict improvements over the incumbent. This counts even repeated points. The local step uses no knowledge of the optimum. Its axis dependence can limit performance on rotated landscapes.
+
+For the bootstrap, draw 30 indices with replacement from the 30 runs and apply the same indices to every method and setting. Recompute all medians and count strict wins minus strict losses between the two hybrids. Use the 2.5th and 97.5th percentiles of 2,000 replicates from \texttt{numpy.random.default\_rng(44)}. The tolerance calculation is a separate sensitivity check.
+
+\subsection{Additional Baselines}
+\label{app:baselines}
+
+Run \texttt{uv run python -m experiments.baselines} with the same seed 43 as the refinement comparison. Each baseline evaluates batches of 40 points in the same normalized box $[\ell/W,u/W]$ as the swarms. All methods evaluate $f(Wy)$, so zero has the same floating-point representation throughout. Each reports its lowest observed value. The common seed indexes runs. The algorithms generate different search trajectories and initial distributions. The comparison script \texttt{experiments.compare} matches the two sweeps by function, dimension and run index and reports exact and tolerance-adjusted counts. DE and CMA-ES leave in-bounds coordinates unchanged. For a coordinate outside the normalized interval $[a,b]$, let $r=(y-a)\bmod 2(b-a)$. Return $a+r$ if $r\le b-a$ and $b-(r-(b-a))$ otherwise.
+
+\paragraph{Uniform random search.}
+Draw 1,001 independent batches uniformly over the box. Each batch uses a distinct child of its run key.
+
+\paragraph{Differential evolution.}
+Initialize 40 points uniformly and perform 1,000 synchronous DE/rand/1/bin updates. For each target draw three distinct other indices $a,b,c$ uniformly without replacement. Reflect the mutant $x_a+0.5(x_b-x_c)$ into the box. Copy mutant coordinates independently with probability $0.9$, forcing one uniformly chosen coordinate to come from the mutant. Replace the target if the resulting score is no worse.
+
+\paragraph{CMA-ES.}
+Use the positive logarithmic recombination weights and learning rates of \citet[Appendix~C]{hansen2016cma}, with population 40, 20 parents, a uniform initial mean, identity covariance and initial step size $0.2$. Each of 1,001 generations samples a full Gaussian, evaluates reflected points and uses the best 20 repaired displacements to update the mean, paths and covariance. With current mean $m$, step size $\sigma$ and weighted normalized displacement $s$, the next mean is $m+\sigma s$. We recompute the eigendecomposition each generation, floor eigenvalues at $10^{-30}$ for sampling and whitening, and restrict step size to $[10^{-14},1]$.
+
+\subsection{Multiple Leaders and Transformed Instances}
+\label{app:transforms}
+
+Run \texttt{uv run python -m experiments.multiswarm} with seed 43 for the original suite. Groups are consecutive blocks of particle indices. The first minimum breaks ties within a group. The global record changes only on a strict improvement. We run seeds sequentially inside a compiled map so that only the selected search and refinement steps execute. We recompute the single-leader, fixed-budget control in the same map. Floating-point reduction order can differ from the vectorized run in Section~\ref{sec:refinement}. Control medians differ beyond the stated tolerance on one original setting and two transformed settings. Using either implementation gives the same tolerance counts for the combined method against D+.
+
+Add \texttt{--transformed} for the independent instance check. For Rastrigin, Ackley, Griewank, Salomon and Pinter, in that order, use $f(Q(x-u))$ on the original box. Each has a minimum at zero, so $u$ is a feasible minimizer. Evaluate the formula directly without clipping the rotated argument. Salomon depends only on radius, so only the shift changes its landscape.
+
+For dimension $d$ and zero-based function index $j$, initialize NumPy's default generator with $(2027,d,j)$. Draw each shift coordinate uniformly within $\pm 0.15$ times the box width. Factor a standard Gaussian $d\times d$ matrix by QR, multiply columns of $Q$ by the signs of the diagonal of $R$, then negate the first column if necessary for positive determinant. Use master seed 45 for optimizer draws. The pilot flag \texttt{--pilot} uses $\rho=0$ and, for transformed runs, generator seed 2026 and optimizer seed 44.
+
+\subsection{Covariance Experiment}
+\label{app:covariance}
+
+Run \texttt{uv run python -m experiments.covariance} with \texttt{--suite} set to \texttt{original}, \texttt{shifted} or \texttt{transformed}. Use the original seed 43 or the paired seed 45 for both transformed conditions. The latter use the same shifts and functions as Appendix~\ref{app:transforms}. The shifted objective omits $Q$. These comparisons revisit the earlier instances after inspecting their results.
+
+Use 750 swarm updates. Refresh $C$ at $t=0,25,\ldots,725$ and again at $750$ for refinement. For $C=V\Lambda V^\top$ compute the gate from $\|\Lambda^{-1/2}V^\top a_i\|^2$. Isotropic controls use the identity transform. For each swarm trajectory we branch from its final record into two separate 10,000-call refinements using the radii, probe order and partial round of Appendix~\ref{app:refine}. Each method is charged the full shared prefix and its own refinement. The learned basis stays fixed for all rounds. Repeated eigenvalues admit multiple bases, so the chosen eigenvectors and partial probe order can be implementation-dependent.
+
+\subsection{Competition Protocol}
+\label{app:competition}
+
+For budget $B$, use $m=\lfloor 3B/160\rfloor$ batches of 40, including initialization, and $B-40m$ refinement evaluations. Use $T=m-1$ for quadratic decay. The three local swarm variants share split keys and initialization within a setting. In H and H0 the first update uses the swarm rule. The next uses differential evolution in its place, with no additional objective calls.
+
+\paragraph{CEC.}
+Use the evaluator and input data bundled with the RDE26 entry on $[-100,100]^{30}$. Subtract $100j$ for function $j$. The archive omits F2, so F4--F30 correspond to files 3--29. For D+, H and H0, split master key 46 into 25 run keys. The archive supplies 25 runs each for RDE26, RDEx and L-SRTDE. We ran the supplied DE-2LS source with the same evaluator and its 25 fixed seeds. Read rows 133 and 1,000 of the error histories recorded every 300 evaluations. The first corresponds to the last checkpoint before our usual 40,040 calls. We also ran RDE26 directly with 39,900 calls and 25 seeds. ATDE uses the 30 published final errors per function from OptimSolution v58 \citep{charilogis2026atde}. Runs across external solvers are independent comparisons of medians, with no seed pairing assumed.
+
+\paragraph{BBOB.}
+Use COCO 2.8.4 and the 2009 noiseless BIPOP-CMA-ES archive. Match instances 1--5 with three runs per instance, using 15 keys split from seed 47. Our swarms search $[-5,5]^d$ while BBOB permits the archived solver to leave that region. For each archived run, bound the incumbent error at 40,040 evaluations by its values at the neighboring logged checkpoints. The median of each endpoint gives a bound on the median. Count a win or loss only when the local median lies strictly outside the interval. A collapsed interval admits an exact tie. All comparisons for D+, H and H0 were resolved. For adaptive DE alone, two intervals overlap its median and remain unresolved.
+
+\paragraph{Precision.}
+For the competition and adaptive DE comparisons, set errors at or below $10^{-8}$ to zero and round each median to six significant digits to match the limited precision of several logs. The counts describe these instances and budgets. They do not establish statistical significance or an official rank.
+
+\subsection{Adaptive Differential Evolution}
+\label{app:ade}
+
+\paragraph{Population and budget.}
+All three variants start from the same $12d$ independent uniform points per run on $[-0.5,0.5]^d$. Multiply coordinates by the box width for evaluation. After $b$ calls out of $B$, keep the best $n=\max(6,\operatorname{round}(12d-(12d-6)b/B))$ records, breaking ties by stable order. Their particle states move with them. Generate one proposal per record, evaluating only the first $B-b$ in rank order if the budget runs out. All calls go to population search. This changes both the population schedule and the allocation to local refinement relative to H.
+
+\paragraph{DE proposals.}
+Use the mutation in Section~\ref{sec:competition} with $q$ uniform among the best $\max(2,\operatorname{round}(0.11n))$ records. The first difference donor is a distinct population member. Draw the second uniformly from the population and archive together, excluding the target and first donor indices. Move each infeasible mutant coordinate to the midpoint of its parent coordinate and the violated bound. Binomial crossover always keeps at least one mutant coordinate. Archive the old record after any strict improvement. Randomly retain at most $n$ archive entries, trimming again when the population shrinks.
+
+\paragraph{Success history.}
+Start six pairs of centers at $(0.5,0.5)$. Independently draw a uniform slot for each target. Draw $F$ from the corresponding Cauchy distribution with scale $0.1$ conditional on positivity and cap at one. Draw $C$ from the corresponding normal distribution with standard deviation $0.1$ and clip to $[0,1]$. Let $\Delta_i$ be the objective decrease for a successful DE proposal and zero otherwise. If any DE proposal succeeds, replace the next pair cyclically by
+\[
+  (L(F),L(C)),\qquad L(z)=\frac{\sum_i\Delta_i z_i^2}{\sum_i\Delta_i z_i},
+\]
+taking a zero ratio for a zero denominator. Swarm improvements do not change this memory.
+
+\paragraph{Operator selection.}
+The two mixed variants initialize success rates $s_D=s_P=0.5$ per run. Independently for each target choose a swarm step with probability $\clip(s_P/\max(10^{-15},s_D+s_P),0.05,0.5)$ and DE otherwise. For each used operator, update its rate to $0.9s+0.1u$ where $u$ is the fraction of its evaluated trials that strictly improved their records this generation. A successful DE trial resets position and momentum as in H. A swarm step advances the position and velocity even on rejection. The guided variant uses Eq.~\eqref{eq:mod} with $\eta=0.1$, $h=(1-b/B)^2$ only after ten consecutive failed trials of either kind for that target. Any improvement resets the counter. The other mixed variant sets $\eta=0$.
+
+\paragraph{Validation.}
+Use NumPy generators seeded with 46 for CEC, 47 for BBOB instances 1--5 and 48 for instances 6--10. For swarm draws use a separate generator seeded with the pair (seed, 1). Use the same run counts and error rounding as above. On instances 6--10, sum the two dimension-specific votes per function ($+1$ for a win, $-1$ for a loss, zero for a tie). Drop zero sums and apply a two-sided exact sign test to the remaining signs, with Holm correction across the two guided comparisons. This test assumes independent, equally probable signs under the null. Related function families and the small number of votes limit its interpretation. The new instances assess transfer within familiar families.
+
+\begin{table}[ht]
+\centering
+\caption{Wins/ties/losses for the first method in each pair. A is adaptive DE, P adds PSO, G enables stagnation-triggered repulsion in P and H is the earlier alternating hybrid. The external comparator X is RDE26 configured for the stated budget on CEC and BIPOP-CMA-ES on BBOB instances 1--5. Bold marks the larger count of wins and losses. Green highlights favorable comparisons for G. $^\ast$Two additional settings are unresolved. No matched archive is available for instances 6--10.}
+\label{tab:ade}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrr}
+\toprule
+Setting & A vs.\ H & G vs.\ H & G vs.\ A & G vs.\ P & A vs.\ X & G vs.\ X\\
+\midrule
+CEC 39,900 & \textbf{25}/1/1 & \cellcolor{win}\textbf{23}/1/3 & 5/1/\textbf{21} & 12/1/\textbf{14} & 5/0/\textbf{22} & 2/0/\textbf{25}\\
+CEC 300,000 & \textbf{24}/3/0 & \cellcolor{win}\textbf{24}/2/1 & 2/2/\textbf{23} & 11/3/\textbf{13} & 1/5/\textbf{21} & 1/2/\textbf{24}\\
+BBOB 1--5 & \textbf{13}/0/7 & 7/3/\textbf{10} & 5/1/\textbf{14} & \cellcolor{win}\textbf{8}/5/7 & 4/0/\textbf{14}$^\ast$ & 3/0/\textbf{17}\\
+BBOB 6--10 & \textbf{12}/1/7 & 5/2/\textbf{13} & 3/2/\textbf{15} & 3/5/\textbf{12} & --- & ---\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{When does the gap appear?}
+In the 300,000-call CEC runs, the last completed generation before 39,900 calls ends at 39,678. G leads A on 15 problems and trails on 12. At 149,988 calls the counts are 7/2/18, and by the end they are 2/2/23. At the first checkpoint G already loses to P on 18 problems. The early advantage over A therefore gives little evidence for repulsion itself. The dedicated short runs use a different reduction and decay schedule.
+
+\paragraph{Held-out comparisons.}
+Across the ten families, G wins one, ties one and loses eight against A. Against P it wins none, ties five and loses five. The respective raw $p$-values are $0.0391$ and $0.0625$. Both Holm-adjusted values are $0.0781$. Neither difference clears the $5\%$ threshold after adjustment. These tests provide no evidence of an advantage for G.
+
+\clearpage
+\section{Full Numerical Results}\label{app:full}
+\subsection{10 Dimensions}
+\begin{table}[H]
+\caption{Median objective after 1,000 updates with seed 42 in $d=10$. Bold marks the lowest unrounded median, with green for an outright DPSO win. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr}
+\toprule
+Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
+\midrule
+Rastrigin & $[-5.12,5.12]$ & 7.46 & 4.15 & \cellcolor{win}\textbf{0.995} & 4.49 & 1.99 & 27/0/3 \\
+Ackley & $[-32.768,32.768]$ & \textbf{0} & 0.17 & 0.000189 & 1.89 & 0.00123 & 0/0/30 \\
+Griewank & $[-600,600]$ & \textbf{0.0652} & 0.0806 & 0.0701 & 0.907 & 0.0668 & 14/0/16 \\
+Schwefel & $[-500,500]$ & $1.04\!\times\!10^{3}$ & 987 & 977 & 603 & \cellcolor{win}\textbf{533} & 28/0/2 \\
+Levy & $[-10,10]$ & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & 0.0043 & $7.45\!\times\!10^{-9}$ & 0.0184 & $2.92\!\times\!10^{-8}$ & 0/0/30 \\
+Bohachevsky & $[-100,100]$ & \textbf{0} & 0.31 & $7.71\!\times\!10^{-7}$ & 17.8 & 0.000349 & 3/0/27 \\
+Salomon & $[-100,100]$ & \textbf{0.0999} & 0.0999 & 0.0999 & 0.4 & 0.0999 & 12/0/18 \\
+Alpine1 & $[-10,10]$ & \textbf{\boldmath$9.69\!\times\!10^{-16}$} & 0.0146 & $4.4\!\times\!10^{-5}$ & 0.0452 & $8.13\!\times\!10^{-5}$ & 0/0/30 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & 0.000637 & 0.000587 & \cellcolor{win}\textbf{0.000566} & 0.000596 & 0.000566 & 12/0/18 \\
+Qing & $[-500,500]$ & \textbf{\boldmath$4.65\!\times\!10^{-30}$} & 0.097 & $4.26\!\times\!10^{-7}$ & $2.59\!\times\!10^{3}$ & 0.00622 & 0/0/30 \\
+Pathological & $[-100,100]$ & 1.51 & 1.55 & \cellcolor{win}\textbf{1.5} & 1.99 & 1.53 & 14/0/16 \\
+SchafferF6 & $[-100,100]$ & 0.506 & 0.238 & 0.432 & 0.863 & \cellcolor{win}\textbf{0.209} & 18/0/12 \\
+Wavy & $[-\pi,\pi]$ & 0.137 & 0.068 & \cellcolor{win}\textbf{\boldmath$2.67\!\times\!10^{-7}$} & 0.0351 & 0.0178 & 27/0/3 \\
+Weierstrass & $[-0.5,0.5]$ & \textbf{0} & 4.17 & 0.0772 & 1.06 & 0.0187 & 6/0/24 \\
+Pinter & $[-10,10]$ & \textbf{\boldmath$1.55\!\times\!10^{-46}$} & 1.94 & $8.41\!\times\!10^{-6}$ & 6.65 & $1.8\!\times\!10^{-5}$ & 8/0/22 \\
+StretchedV & $[-10,10]$ & 1.1 & 1.28 & \cellcolor{win}\textbf{0.967} & 1.42 & 1.01 & 17/0/13 \\
+HappyCat & $[-2,2]$ & 0.203 & 0.201 & \cellcolor{win}\textbf{0.176} & 0.208 & 0.193 & 21/0/9 \\
+HGBat & $[-2,2]$ & 0.292 & 0.199 & \cellcolor{win}\textbf{0.18} & 0.183 & 0.204 & 22/0/8 \\
+Whitley & $[-10.24,10.24]$ & 31.8 & 49 & 14 & 65.2 & \cellcolor{win}\textbf{13} & 21/0/9 \\
+CosineMixture & $[-1,1]$ & \textbf{\boldmath$2.33\!\times\!10^{-52}$} & 0.116 & $2.93\!\times\!10^{-7}$ & 0.00582 & $9.83\!\times\!10^{-9}$ & 5/0/25 \\
+\bottomrule
+\end{tabular*}
+
+\end{table}
+\begin{table}[H]
+\caption{Median over 30 runs in $d=10$, using seed 43 and 40,040 calls per run. D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding. Green marks outright DPSO wins.}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr}
+\toprule
+Function & Random & DE & CMA-ES & PSO & D & PSO+ & D+ \\
+\midrule
+Rastrigin & 62.4 & 2.84 & 3.98 & 6.96 & 1.99 & 6.96 & \cellcolor{win}\textbf{1.99} \\
+Ackley & 15.7 & \textbf{0} & $3.55\!\times\!10^{-15}$ & \textbf{0} & 0.00121 & \textbf{0} & \textbf{0} \\
+Griewank & 31.6 & 0.0209 & \textbf{0} & 0.064 & 0.0836 & 0.0541 & 0.0627 \\
+Schwefel & $1.71\!\times\!10^{3}$ & \textbf{0.000127} & 730 & $1.03\!\times\!10^{3}$ & 592 & $1.03\!\times\!10^{3}$ & 593 \\
+Levy & 8.06 & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & $3.66\!\times\!10^{-8}$ & \textbf{\boldmath$1.5\!\times\!10^{-32}$} & \textbf{\boldmath$1.5\!\times\!10^{-32}$} \\
+Bohachevsky & $9.15\!\times\!10^{3}$ & \textbf{0} & \textbf{0} & \textbf{0} & 0.000373 & \textbf{0} & \textbf{0} \\
+Salomon & 6.67 & 0.0999 & 0.19 & 0.15 & 0.0999 & 0.15 & \cellcolor{win}\textbf{0.0999} \\
+Alpine1 & 6.34 & $8.06\!\times\!10^{-17}$ & \textbf{\boldmath$6.25\!\times\!10^{-18}$} & $8.47\!\times\!10^{-16}$ & $8.8\!\times\!10^{-5}$ & $8.47\!\times\!10^{-16}$ & $5.04\!\times\!10^{-16}$ \\
+XinSheYang2 & 0.00451 & 0.000662 & \textbf{0.000566} & 0.00073 & 0.000602 & 0.000715 & 0.000602 \\
+Qing & $1.66\!\times\!10^{9}$ & $5.77\!\times\!10^{-30}$ & $4.79\!\times\!10^{-30}$ & \textbf{\boldmath$4.65\!\times\!10^{-30}$} & 0.00676 & \textbf{\boldmath$4.65\!\times\!10^{-30}$} & \textbf{\boldmath$4.65\!\times\!10^{-30}$} \\
+Pathological & 3.13 & 2.37 & 2 & 1.51 & 1.55 & \textbf{1.5} & 1.51 \\
+SchafferF6 & 3.19 & 1.55 & 1.58 & 0.42 & 0.143 & 0.101 & \cellcolor{win}\textbf{0.0874} \\
+Wavy & 0.494 & 0.12 & 0.239 & 0.136 & \cellcolor{win}\textbf{0.0178} & 0.136 & 0.0355 \\
+Weierstrass & 9.49 & \textbf{0} & \textbf{0} & \textbf{0} & 0.0182 & \textbf{0} & \textbf{0} \\
+Pinter & 667 & $1.21\!\times\!10^{-39}$ & $3.55\!\times\!10^{-53}$ & $8.9\!\times\!10^{-46}$ & $1.98\!\times\!10^{-5}$ & $3.54\!\times\!10^{-58}$ & \cellcolor{win}\textbf{\boldmath$2.58\!\times\!10^{-58}$} \\
+StretchedV & 3.47 & 1.6 & \textbf{0.0359} & 1.08 & 1.03 & 0.938 & 0.776 \\
+HappyCat & 0.548 & 0.15 & \textbf{0.025} & 0.203 & 0.176 & 0.195 & 0.154 \\
+HGBat & 0.716 & \textbf{0.209} & 0.487 & 0.285 & 0.218 & 0.283 & 0.242 \\
+Whitley & $9.38\!\times\!10^{5}$ & 42.6 & 41.7 & 26.2 & 21 & \textbf{6.52} & 8.21 \\
+CosineMixture & 1.17 & $3.58\!\times\!10^{-45}$ & $1.61\!\times\!10^{-57}$ & $1.23\!\times\!10^{-52}$ & $8.46\!\times\!10^{-9}$ & $3.92\!\times\!10^{-62}$ & \cellcolor{win}\textbf{\boldmath$3.68\!\times\!10^{-62}$} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\clearpage
+\subsection{30 Dimensions}
+\begin{table}[H]
+\caption{Median objective after 1,000 updates with seed 42 in $d=30$. Bold marks the lowest unrounded median, with green for an outright DPSO win. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr}
+\toprule
+Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
+\midrule
+Rastrigin & $[-5.12,5.12]$ & 55.2 & 50.6 & \cellcolor{win}\textbf{37.8} & 50.8 & 39.3 & 22/0/8 \\
+Ackley & $[-32.768,32.768]$ & 1.42 & 0.457 & \cellcolor{win}\textbf{0.00152} & 3.16 & 0.00998 & 26/0/4 \\
+Griewank & $[-600,600]$ & 0.0135 & 0.0203 & 0.0172 & 1.48 & \cellcolor{win}\textbf{0.0102} & 15/0/15 \\
+Schwefel & $[-500,500]$ & $4.9\!\times\!10^{3}$ & $4.99\!\times\!10^{3}$ & $4.95\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$2.46\!\times\!10^{3}$} & $3.22\!\times\!10^{3}$ & 30/0/0 \\
+Levy & $[-10,10]$ & 4.08 & 1.82 & 3.46 & \cellcolor{win}\textbf{0.381} & 2.4 & 17/0/13 \\
+Bohachevsky & $[-100,100]$ & 4.2 & 3.24 & \cellcolor{win}\textbf{0.000212} & 159 & 0.1 & 29/0/1 \\
+Salomon & $[-100,100]$ & 0.5 & \cellcolor{win}\textbf{0.303} & 0.4 & 1.11 & 0.35 & 25/0/5 \\
+Alpine1 & $[-10,10]$ & \textbf{\boldmath$3.1\!\times\!10^{-7}$} & 0.293 & 0.000751 & 0.952 & 0.00174 & 1/0/29 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & \textbf{\boldmath$6.56\!\times\!10^{-12}$} & $9.37\!\times\!10^{-12}$ & $7.15\!\times\!10^{-12}$ & $1.06\!\times\!10^{-11}$ & $6.91\!\times\!10^{-12}$ & 13/0/17 \\
+Qing & $[-500,500]$ & \textbf{\boldmath$9.3\!\times\!10^{-13}$} & 2.98 & 0.000139 & $2.33\!\times\!10^{5}$ & 3.12 & 0/0/30 \\
+Pathological & $[-100,100]$ & 8.77 & \cellcolor{win}\textbf{8.38} & 9.02 & 10.1 & 9.12 & 13/0/17 \\
+SchafferF6 & $[-100,100]$ & 8.14 & 7.59 & 7.94 & 7.95 & \cellcolor{win}\textbf{6.83} & 23/0/7 \\
+Wavy & $[-\pi,\pi]$ & 0.285 & 0.27 & 0.199 & 0.225 & \cellcolor{win}\textbf{0.178} & 30/0/0 \\
+Weierstrass & $[-0.5,0.5]$ & 5.74 & 17 & 0.85 & 4.62 & \cellcolor{win}\textbf{0.205} & 30/0/0 \\
+Pinter & $[-10,10]$ & $1.43\!\times\!10^{3}$ & 787 & 876 & \cellcolor{win}\textbf{467} & 858 & 20/0/10 \\
+StretchedV & $[-10,10]$ & 5.68 & 6.53 & \cellcolor{win}\textbf{5.24} & 7.68 & 5.5 & 21/0/9 \\
+HappyCat & $[-2,2]$ & 0.677 & 0.695 & 0.654 & 0.691 & \cellcolor{win}\textbf{0.644} & 14/0/16 \\
+HGBat & $[-2,2]$ & 0.369 & 0.373 & \cellcolor{win}\textbf{0.342} & 0.348 & 0.357 & 14/0/16 \\
+Whitley & $[-10.24,10.24]$ & 423 & 633 & \cellcolor{win}\textbf{278} & 787 & 375 & 22/0/8 \\
+CosineMixture & $[-1,1]$ & 0.665 & 0.789 & $4.76\!\times\!10^{-5}$ & 0.0737 & \cellcolor{win}\textbf{\boldmath$2.91\!\times\!10^{-6}$} & 30/0/0 \\
+\bottomrule
+\end{tabular*}
+
+\end{table}
+\begin{table}[H]
+\caption{Median over 30 runs in $d=30$, using seed 43 and 40,040 calls per run. D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding. Green marks outright DPSO wins.}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr}
+\toprule
+Function & Random & DE & CMA-ES & PSO & D & PSO+ & D+ \\
+\midrule
+Rastrigin & 322 & 115 & \textbf{16.9} & 58.2 & 38.8 & 58.2 & 43.8 \\
+Ackley & 19.9 & $7.38\!\times\!10^{-7}$ & $7.46\!\times\!10^{-14}$ & 1.34 & 0.00955 & \textbf{0} & \textbf{0} \\
+Griewank & 366 & $7.15\!\times\!10^{-11}$ & \textbf{0} & 0.00986 & 0.0128 & 0.00986 & 0.0074 \\
+Schwefel & $8.26\!\times\!10^{3}$ & \textbf{480} & $3.82\!\times\!10^{3}$ & $4.45\!\times\!10^{3}$ & $3.04\!\times\!10^{3}$ & $4.41\!\times\!10^{3}$ & $3.32\!\times\!10^{3}$ \\
+Levy & 107 & 0.0895 & \textbf{\boldmath$5.11\!\times\!10^{-28}$} & 3.5 & 0.681 & 3.41 & 1.73 \\
+Bohachevsky & $1.16\!\times\!10^{5}$ & 1.05 & \textbf{0} & 4.61 & 0.123 & \textbf{0} & \textbf{0} \\
+Salomon & 20.5 & 0.3 & 0.4 & 0.5 & 0.4 & 0.4 & \cellcolor{win}\textbf{0.3} \\
+Alpine1 & 42.2 & $1.93\!\times\!10^{-6}$ & $1.77\!\times\!10^{-14}$ & $4.75\!\times\!10^{-7}$ & 0.00155 & $7.15\!\times\!10^{-15}$ & \cellcolor{win}\textbf{\boldmath$5.42\!\times\!10^{-15}$} \\
+XinSheYang2 & $2.25\!\times\!10^{-6}$ & $1.01\!\times\!10^{-7}$ & \textbf{\boldmath$3.75\!\times\!10^{-12}$} & $6.2\!\times\!10^{-12}$ & $6.45\!\times\!10^{-12}$ & $6.08\!\times\!10^{-12}$ & $6.19\!\times\!10^{-12}$ \\
+Qing & $7.89\!\times\!10^{10}$ & 0.00197 & $1.61\!\times\!10^{-22}$ & $8.01\!\times\!10^{-13}$ & 1.95 & \textbf{\boldmath$1.09\!\times\!10^{-28}$} & \textbf{\boldmath$1.09\!\times\!10^{-28}$} \\
+Pathological & 12.4 & 12.1 & 11.3 & 9.32 & 9.08 & 8.77 & \cellcolor{win}\textbf{8.59} \\
+SchafferF6 & 12.7 & 11.6 & 10.7 & 8.37 & \cellcolor{win}\textbf{6.83} & 7.96 & 7.07 \\
+Wavy & 0.704 & 0.605 & 0.411 & 0.331 & \cellcolor{win}\textbf{0.174} & 0.331 & 0.208 \\
+Weierstrass & 41.6 & 0.000659 & \textbf{0} & 4.46 & 0.226 & 3.04 & \textbf{0} \\
+Pinter & $1.1\!\times\!10^{4}$ & \textbf{0.0236} & 256 & $1.47\!\times\!10^{3}$ & 479 & $1.4\!\times\!10^{3}$ & 814 \\
+StretchedV & 23.7 & 10.9 & \textbf{0.31} & 5.44 & 5.16 & 5.3 & 5.11 \\
+HappyCat & 0.9 & 0.4 & \textbf{0.0918} & 0.694 & 0.699 & 0.692 & 0.657 \\
+HGBat & 15.6 & 0.384 & 0.463 & 0.375 & 0.387 & 0.375 & \cellcolor{win}\textbf{0.371} \\
+Whitley & $1.97\!\times\!10^{9}$ & 610 & 438 & 482 & 386 & 356 & \cellcolor{win}\textbf{272} \\
+CosineMixture & 6.8 & $7.32\!\times\!10^{-15}$ & $9.64\!\times\!10^{-30}$ & 0.591 & $2.73\!\times\!10^{-6}$ & 0.591 & \cellcolor{win}\textbf{\boldmath$1.54\!\times\!10^{-61}$} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\clearpage
+\subsection{50 Dimensions}
+\begin{table}[H]
+\caption{Median objective after 1,000 updates with seed 42 in $d=50$. Bold marks the lowest unrounded median, with green for an outright DPSO win. W/T/L counts paired wins, ties and losses for scaled DPSO with decay against PSO across 30 runs.}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrrrr}
+\toprule
+Function & Bounds & PSO & Fixed & Decay & Scaled & Scaled + decay & W/T/L\\
+\midrule
+Rastrigin & $[-5.12,5.12]$ & 125 & 141 & \cellcolor{win}\textbf{95.9} & 130 & 102 & 26/0/4 \\
+Ackley & $[-32.768,32.768]$ & 3.35 & 0.7 & 1.32 & 3.7 & \cellcolor{win}\textbf{0.0404} & 30/0/0 \\
+Griewank & $[-600,600]$ & 0.0479 & 0.0375 & \cellcolor{win}\textbf{0.00372} & 2.33 & 0.0389 & 14/0/16 \\
+Schwefel & $[-500,500]$ & $8.48\!\times\!10^{3}$ & $8.64\!\times\!10^{3}$ & $8.65\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$5.87\!\times\!10^{3}$} & $6.58\!\times\!10^{3}$ & 30/0/0 \\
+Levy & $[-10,10]$ & 15.8 & 10.6 & 12.7 & \cellcolor{win}\textbf{10.2} & 10.3 & 23/0/7 \\
+Bohachevsky & $[-100,100]$ & 11.5 & 9.78 & \cellcolor{win}\textbf{2.11} & 441 & 6.17 & 27/0/3 \\
+Salomon & $[-100,100]$ & 0.9 & 0.8 & 0.95 & 1.92 & \cellcolor{win}\textbf{0.8} & 22/0/8 \\
+Alpine1 & $[-10,10]$ & 0.0251 & 0.951 & \cellcolor{win}\textbf{0.00503} & 2.8 & 0.0112 & 21/0/9 \\
+XinSheYang2 & $[-2\pi,2\pi]$ & $2.32\!\times\!10^{-20}$ & $6.59\!\times\!10^{-20}$ & \cellcolor{win}\textbf{\boldmath$2.3\!\times\!10^{-20}$} & $9.36\!\times\!10^{-20}$ & $2.33\!\times\!10^{-20}$ & 11/0/19 \\
+Qing & $[-500,500]$ & 0.0818 & 21 & \cellcolor{win}\textbf{0.0176} & $1.59\!\times\!10^{6}$ & 89.9 & 0/0/30 \\
+Pathological & $[-100,100]$ & \textbf{17.5} & 17.8 & 17.8 & 19 & 18.2 & 11/0/19 \\
+SchafferF6 & $[-100,100]$ & 16.6 & 15.9 & 16.5 & 16.7 & \cellcolor{win}\textbf{15.7} & 20/0/10 \\
+Wavy & $[-\pi,\pi]$ & 0.364 & 0.359 & \cellcolor{win}\textbf{0.259} & 0.309 & 0.263 & 30/0/0 \\
+Weierstrass & $[-0.5,0.5]$ & 14.7 & 30.5 & \cellcolor{win}\textbf{2.65} & 9.59 & 5.02 & 30/0/0 \\
+Pinter & $[-10,10]$ & $6\!\times\!10^{3}$ & $4.08\!\times\!10^{3}$ & $4.6\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$3.55\!\times\!10^{3}$} & $3.67\!\times\!10^{3}$ & 24/0/6 \\
+StretchedV & $[-10,10]$ & 10.2 & 12.6 & 10.2 & 14.6 & \cellcolor{win}\textbf{9.86} & 18/0/12 \\
+HappyCat & $[-2,2]$ & \textbf{0.839} & 0.853 & 0.858 & 0.889 & 0.869 & 11/0/19 \\
+HGBat & $[-2,2]$ & 0.791 & \cellcolor{win}\textbf{0.423} & 0.424 & 0.798 & 0.716 & 18/0/12 \\
+Whitley & $[-10.24,10.24]$ & $1.39\!\times\!10^{3}$ & $2.01\!\times\!10^{3}$ & \cellcolor{win}\textbf{\boldmath$1.09\!\times\!10^{3}$} & $2.46\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & 27/0/3 \\
+CosineMixture & $[-1,1]$ & 1.63 & 1.76 & \cellcolor{win}\textbf{0.00142} & 0.279 & 0.443 & 30/0/0 \\
+\bottomrule
+\end{tabular*}
+
+\end{table}
+\begin{table}[H]
+\caption{Median over 30 runs in $d=50$, using seed 43 and 40,040 calls per run. D denotes scaled DPSO with decay and $+$ denotes local refinement. Bold marks all minima before rounding. Green marks outright DPSO wins.}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrr}
+\toprule
+Function & Random & DE & CMA-ES & PSO & D & PSO+ & D+ \\
+\midrule
+Rastrigin & 637 & 211 & \textbf{38.3} & 127 & 102 & 127 & 103 \\
+Ackley & 20.4 & 1.27 & $7.34\!\times\!10^{-13}$ & 2.77 & 0.0394 & \textbf{0} & \textbf{0} \\
+Griewank & 789 & 0.0174 & \textbf{0} & 0.089 & 0.0378 & 0.0564 & \textbf{0} \\
+Schwefel & $1.53\!\times\!10^{4}$ & \textbf{\boldmath$3.63\!\times\!10^{3}$} & $7.54\!\times\!10^{3}$ & $8.75\!\times\!10^{3}$ & $6.97\!\times\!10^{3}$ & $8.55\!\times\!10^{3}$ & $7.18\!\times\!10^{3}$ \\
+Levy & 262 & 1.18 & \textbf{\boldmath$8.51\!\times\!10^{-26}$} & 14.8 & 10.2 & 14.6 & 11 \\
+Bohachevsky & $2.55\!\times\!10^{5}$ & 6.3 & 0.441 & 10.5 & 7.05 & \textbf{0} & \textbf{0} \\
+Salomon & 30.2 & 1 & \textbf{0.601} & 0.9 & 0.8 & 0.9 & 0.8 \\
+Alpine1 & 86.3 & 0.000874 & $1.94\!\times\!10^{-9}$ & 0.0171 & 0.0103 & \textbf{\boldmath$1.69\!\times\!10^{-14}$} & $1.71\!\times\!10^{-14}$ \\
+XinSheYang2 & $5.39\!\times\!10^{-9}$ & $5.45\!\times\!10^{-12}$ & \textbf{\boldmath$1.44\!\times\!10^{-20}$} & $2.28\!\times\!10^{-20}$ & $2.45\!\times\!10^{-20}$ & $2.15\!\times\!10^{-20}$ & $2.29\!\times\!10^{-20}$ \\
+Qing & $2.11\!\times\!10^{11}$ & $7.11\!\times\!10^{4}$ & $4.39\!\times\!10^{-20}$ & 0.0505 & 94 & \textbf{\boldmath$3.28\!\times\!10^{-28}$} & 0.0555 \\
+Pathological & 21.9 & 21.6 & 21 & 17.9 & 17.7 & 17.4 & \cellcolor{win}\textbf{17.2} \\
+SchafferF6 & 22.3 & 21.2 & 20.4 & 16.5 & \cellcolor{win}\textbf{14.7} & 16.2 & 15.6 \\
+Wavy & 0.777 & 0.667 & 0.442 & 0.356 & \cellcolor{win}\textbf{0.28} & 0.356 & 0.294 \\
+Weierstrass & 76.3 & 1.01 & \textbf{\boldmath$1.14\!\times\!10^{-13}$} & 15.1 & 4.54 & 9.73 & 4.5 \\
+Pinter & $3.62\!\times\!10^{4}$ & 776 & \textbf{616} & $6.43\!\times\!10^{3}$ & $4.43\!\times\!10^{3}$ & $6.07\!\times\!10^{3}$ & $4.7\!\times\!10^{3}$ \\
+StretchedV & 48.4 & 23.4 & \textbf{1.03} & 10.7 & 10.1 & 10.2 & 9.93 \\
+HappyCat & 1.08 & 0.618 & \textbf{0.228} & 0.87 & 0.853 & 0.87 & 0.816 \\
+HGBat & 35.1 & 0.458 & 0.406 & 0.39 & 0.395 & 0.39 & \cellcolor{win}\textbf{0.387} \\
+Whitley & $1.35\!\times\!10^{10}$ & $1.73\!\times\!10^{3}$ & $1.26\!\times\!10^{3}$ & $1.55\!\times\!10^{3}$ & $1.16\!\times\!10^{3}$ & $1.15\!\times\!10^{3}$ & \cellcolor{win}\textbf{830} \\
+CosineMixture & 13.4 & 0.148 & \textbf{\boldmath$1.71\!\times\!10^{-27}$} & 1.63 & 0.443 & 1.63 & 0.591 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\end{document}
