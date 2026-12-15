@@ -39,7 +39,7 @@
 A swarm that concentrates around a promising point may miss better basins. Repelling particles from the leader can help them explore, but persistent repulsion can also limit the precision of the final solution.
 We introduce divergence-guided particle swarm optimization (DPSO), which weights repulsion by the similarity of personal and global records. We normalize the step by the search bounds and reduce it quadratically over the evaluation budget.
 We prove invariance to changes of units and bound the contribution of repulsion to terminal root mean square error in an unclipped model with a fixed attractor.
-We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Multiple leaders and adaptive refinement together lose more often than they win against the fixed schedule. A covariance gate preserves its value under rotations of the records, yet the resulting swarm remains sensitive to rotation on 15 transformed instances.
+We study 20 multimodal functions in 10, 30 and 50 dimensions, selected as a group after an initial broader comparison. Scaled DPSO with decay achieves a lower median objective than PSO in 41 of 60 settings. When both methods reserve 10,000 of 40,040 evaluations for local refinement, DPSO wins 43 settings, ties 10 and loses 7. Refined DPSO also beats differential evolution in 40 settings and CMA-ES in 32. With a tolerance for near ties, its advantage over CMA-ES narrows to 23 wins against 19 losses. Multiple leaders and adaptive refinement together lose more often than they win against the fixed schedule. On 27 CEC problems, alternating swarm and differential evolution updates improves 21 medians at each of two budgets. At 300,000 calls the hybrid ties RDE26 three times and loses 24 times.
 \end{abstract}
 
 \section{Introduction}
@@ -479,11 +479,55 @@ We vary the gate and refinement basis independently while holding the switch at 
 
 On the original suite, the covariance gate breaks even against D+ while changing only the refinement basis incurs 38 losses (Table~\ref{tab:covariance}). On rotated instances the basis alone improves four medians. Three wins come from Pinter, including a decrease from $2044.37$ to $2028.39$ at $d=30$. The remaining win comes from Griewank at $d=50$. With both changes, the comparison against CMA-ES remains at four wins and eleven losses. A rotation-invariant gate does not resolve the overall sensitivity to rotation.
 
+\section{Comparisons with Competition Solvers}
+\label{sec:competition}
+
+How far does the advantage over standard PSO extend? We compare refined DPSO (D+) with the four highest-ranked entries in the bound-constrained single-objective track of CEC 2026 \citep{qiao2026competition}. We use the 27 simple multimodal, hybrid and composition problems (CEC 2017 F4--F30) in 30 dimensions. We compare median objective errors on this subset. The official competition used all 29 eligible problems and scored both speed and accuracy.
+
+At 300,000 evaluations, D+ loses to RDE26 on 26 problems and ties on one. This motivated a hybrid experiment on the same problems. We also test transfer to the two multimodal groups of BBOB (F15--F24) at 10 and 20 dimensions.
+
+\paragraph{Differential evolution on personal records.}
+The hybrid H alternates a DPSO update with a generation of current-to-$p$-best differential evolution \citep{zhang2009jade}. For each particle, draw $q$ uniformly from the best fifth of the personal records. Draw two distinct indices $a,b$ uniformly excluding $i$, independently of $q$. With one independent $F_i\sim U[0.4,0.9]$ per particle, form
+\[
+   y_i=p_i+F_i\big[(q-p_i)+(p_a-p_b)\big].
+\]
+Reflect out-of-bounds coordinates and cross the result with $p_i$ at rate $0.9$, forcing one randomly chosen coordinate from the mutant. Evaluate the trial once. On strict improvement replace both the current position and record with the trial and reset velocity to zero. Otherwise preserve the particle. Update the global best synchronously. The decay clock advances on both kinds of update. H0 sets the repulsion amplitude to zero and keeps every other operation.
+
+\begin{table*}[t]
+\centering
+\caption{CEC F4--F30. Wins, ties and losses for refined DPSO (D+) and the hybrid (H) against each comparator. Bold marks the larger of wins and losses. Green marks more wins than losses. Dashes indicate unavailable or self comparisons. A short run has a dedicated 39,900-call budget. A checkpoint samples a run configured for 300,000 calls.}
+\label{tab:cec}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrr}
+\toprule
+ & \multicolumn{2}{c}{39,900 evaluations} & \multicolumn{2}{c}{300,000 evaluations}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Comparator & D+ & H & D+ & H\\
+\midrule
+D+ & --- & \cellcolor{win}\textbf{21}/0/6 & --- & \cellcolor{win}\textbf{21}/0/6\\
+H0 & 11/0/\textbf{16} & \cellcolor{win}\textbf{20}/1/6 & 12/0/\textbf{15} & \cellcolor{win}\textbf{20}/1/6\\
+RDE26 (short run) & 0/0/\textbf{27} & 1/0/\textbf{26} & --- & ---\\
+RDE26 (checkpoint / final) & 9/0/\textbf{18} & 13/0/\textbf{14} & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+DE-2LS (checkpoint / final) & 11/0/\textbf{16} & \cellcolor{win}\textbf{21}/0/6 & 1/0/\textbf{26} & 0/2/\textbf{25}\\
+RDEx (checkpoint / final) & 11/0/\textbf{16} & \cellcolor{win}\textbf{21}/0/6 & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+L-SRTDE (checkpoint / final) & \cellcolor{win}\textbf{14}/0/13 & \cellcolor{win}\textbf{22}/0/5 & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+ATDE & --- & --- & 0/1/\textbf{26} & 0/3/\textbf{24}\\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\paragraph{Why the budget matters.}
+H improves on D+ on 21 of 27 problems at each budget (Table~\ref{tab:cec}). At 39,900 calls it beats the RDE26 checkpoint 13 times. When RDE26 also knows the short budget in advance, H wins only once, on F22 with median errors of $100$ and $100.001$. The two RDE26 comparisons use different runs and implementations of the evaluation harness. A checkpoint alone can give a misleading impression of short-run competitiveness.
+
+\paragraph{Transfer.}
+At 40,040 evaluations on BBOB, H wins 14 settings against D+, ties two and loses four. Against H0 the counts are 15/3/2. However, both D+ and H win only three of 20 comparisons against the archived BIPOP-CMA-ES runs \citep{hansen2009bipop}. The hybrid improves the swarm controls while the gap to specialized solvers remains substantial. Appendix~\ref{app:competition} details the comparisons.
+
+
 \section{Limitations and Conclusion}
 
-Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. The results favor a single leader, a fixed switch at 750 updates and coordinate refinement. The covariance gate has equal numbers of exact wins and losses against the isotropic gate on the original suite. The fixed-attractor bound excludes moving records, clipping and refinement.
+Scaled DPSO with quadratic decay improves on PSO in 41 of 60 settings in each sweep. The advantage persists under matched refinement, with 43 wins and 7 losses. The comparison with CMA-ES is much closer when near ties count as equal. The results favor a single leader, a fixed switch at 750 updates and coordinate refinement. The covariance gate has equal numbers of exact wins and losses against the isotropic gate on the original suite. Differential evolution on the records merits further study, although the hybrid trails leading competition entries. The fixed-attractor bound excludes moving records, clipping, differential evolution and refinement.
 
-These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. We used one configuration per baseline. The transformed check reuses five function families and one new transformation per setting. It gives limited evidence about transfer to new tasks.
+These comparisons describe a selected suite of multimodal functions. The choice of suite followed inspection of earlier results, and the dimensions reuse the same functions. Counts weight each setting equally regardless of the size of the difference. The initial comparisons used one configuration per baseline. The subsequent hybrid design followed inspection of the CEC results. The transformed check reuses five function families and one new transformation per setting. It gives limited evidence about transfer to new tasks.
 
 \section*{Impact Statement}
 
@@ -563,6 +607,20 @@ For dimension $d$ and zero-based function index $j$, initialize NumPy's default 
 Run \texttt{uv run python -m experiments.covariance} with \texttt{--suite} set to \texttt{original}, \texttt{shifted} or \texttt{transformed}. Use the original seed 43 or the paired seed 45 for both transformed conditions. The latter use the same shifts and functions as Appendix~\ref{app:transforms}. The shifted objective omits $Q$. These comparisons revisit the earlier instances after inspecting their results.
 
 Use 750 swarm updates. Refresh $C$ at $t=0,25,\ldots,725$ and again at $750$ for refinement. For $C=V\Lambda V^\top$ compute the gate from $\|\Lambda^{-1/2}V^\top a_i\|^2$. Isotropic controls use the identity transform. For each swarm trajectory we branch from its final record into two separate 10,000-call refinements using the radii, probe order and partial round of Appendix~\ref{app:refine}. Each method is charged the full shared prefix and its own refinement. The learned basis stays fixed for all rounds. Repeated eigenvalues admit multiple bases, so the chosen eigenvectors and partial probe order can be implementation-dependent.
+
+\subsection{Competition Protocol}
+\label{app:competition}
+
+For budget $B$, use $m=\lfloor 3B/160\rfloor$ batches of 40, including initialization, and $B-40m$ refinement evaluations. Use $T=m-1$ for quadratic decay. The three local swarm variants share split keys and initialization within a setting. In H and H0 the first update uses the swarm rule. The next uses differential evolution in its place, with no additional objective calls.
+
+\paragraph{CEC.}
+Use the evaluator and input data bundled with the RDE26 entry on $[-100,100]^{30}$. Subtract $100j$ for function $j$. The archive omits F2, so F4--F30 correspond to files 3--29. For D+, H and H0, split master key 46 into 25 run keys. The archive supplies 25 runs each for RDE26, RDEx and L-SRTDE. We ran the supplied DE-2LS source with the same evaluator and its 25 fixed seeds. Read rows 133 and 1,000 of the error histories recorded every 300 evaluations. The first corresponds to the last checkpoint before our usual 40,040 calls. We also ran RDE26 directly with 39,900 calls and 25 seeds. ATDE uses the 30 published final errors per function from OptimSolution v58 \citep{charilogis2026atde}. Runs across external solvers are independent comparisons of medians, with no seed pairing assumed.
+
+\paragraph{BBOB.}
+Use COCO 2.8.4 and the 2009 noiseless BIPOP-CMA-ES archive. Match instances 1--5 with three runs per instance, using 15 keys split from seed 47. Our swarms search $[-5,5]^d$ while BBOB permits the archived solver to leave that region. For each archived run, bound the incumbent error at 40,040 evaluations by its values at the neighboring logged checkpoints. The median of each endpoint gives a bound on the median. Count a win or loss only when the local median lies strictly outside the interval. A collapsed interval admits an exact tie. All comparisons with BIPOP were resolved.
+
+\paragraph{Precision.}
+For these external comparisons only, set errors at or below $10^{-8}$ to zero and round each median to six significant digits to match the limited precision of several logs. The counts describe these instances and budgets. They do not establish statistical significance or an official rank.
 
 \clearpage
 \section{Full Numerical Results}\label{app:full}

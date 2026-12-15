@@ -13,6 +13,60 @@ uv run python -m experiments.factorial > factorial.csv
 uv run python -m experiments.continuous > continuous.csv
 ```
 
+## Competition comparisons and differential evolution
+
+The opt-in hybrid alternates a DPSO step with a differential evolution generation on the personal records. From each record it moves toward a random member of the best fifth and adds a scaled difference between two other records. Both terms use the same per-particle uniform factor in [0.4, 0.9]. Binomial crossover has probability 0.9 with one forced coordinate. Strict improvements replace the record and position and clear momentum. Rejections preserve the particle. The decay clock advances every generation. The hybrid replaces swarm calls within the existing budget.
+
+For a deterministic objective on a symmetric box, `solve` returns the best physical point and score. Set `hybrid=False` for refined DPSO or keep the hybrid and set `repulsion=False` for the matched PSO control.
+
+```python
+import jax
+from experiments.de_dpso import solve
+from src.utils._functions import MULTIMODAL_BENCHMARKS
+
+jax.config.update("jax_enable_x64", True)
+bench = next(b for b in MULTIMODAL_BENCHMARKS if b.name == "Rastrigin")
+point, score = solve(bench.fn, jax.random.key(46), 40040, hybrid=True, dimension=30, width=10.24)
+```
+
+### Reproduce Table 6 and the BBOB comparison
+
+The following commands download pinned [CEC 2026 competition files](https://github.com/P-N-Suganthan/2026-CEC), [ATDE results](https://github.com/charilog/optimsolution/tree/OptimSolutionV58) and [COCO data](https://coco-platform.org/testsuites/bbob/data-archive.html), verify SHA-256 digests, compile the CEC evaluator and two external solvers, and run the study. Use a C++17 toolchain, curl, shasum, unzip and uv. COCO is installed only in the benchmark environment. Run from the repository root. All generated files stay under `output/`.
+
+```bash
+set -eu
+data="$PWD/output/cec/source"
+out="$PWD/output/cec"
+bash experiments/prepare_cec.sh "$data"
+(cd "$data/BC-SOP/RDE26-SOP/rde26-sop/src/evolutionary_computation/problems/cec2017_sop" && "$data/de2" > "$out/de2.log")
+uv run --frozen python -m experiments.cec "$data" --budget 39900 --method rde26 > "$out/rde26-39900.csv"
+for method in dpso de_dpso de_pso; do
+    for budget in 39900 300000; do
+        uv run --frozen python -m experiments.cec "$data" --method "$method" --budget "$budget" > "$out/$method-$budget.csv"
+    done
+    uv run --frozen --with coco-experiment==2.8.4 python -m experiments.bbob --method "$method" > "$out/bbob-$method.csv"
+done
+uv run --frozen python -m experiments.competition "$data" "$out" > "$out/results.csv"
+```
+
+- **CEC.** Use F4–F30 in 30 dimensions, including the hybrid and composition groups. The distributed files skip F2, so the filename index is one less than the evaluator ID. Each swarm uses 25 runs with seed 46. Subtract 100 times the evaluator ID. The archived RDE26, RDEx and L-SRTDE runs and our DE-2LS source run have 25 columns. We point DE-2LS at the bundled CEC evaluator and disable its separate timing loop. The 30 ATDE runs per function are published final errors only.
+- **Budget.** Each swarm uses 40 particles, reserves the final quarter for refinement and rounds down to complete swarm batches. Refinement gets 9,980 calls at 39,900 and 75,000 at 300,000. The 39,900 checkpoint is row 133 of runs scheduled for 300,000 calls. The separate RDE26 short run uses the actual F4–F30 IDs, the solver's seed formula with the compressed index and a horizon of 39,900. Only its row 133 is used. Rows after the configured horizon can contain padding.
+- **BBOB.** Use F15–F24 at 10 and 20 dimensions, instances 1–5 with three runs each and seed 47. The swarm searches within [-5, 5] per coordinate. BIPOP-CMA-ES was free to leave this box. For its archived runs, bracket the median error at 40,040 calls using logged incumbent errors on either side. Early solved runs stay at zero. Overlapping intervals without an exact tie count as unresolved.
+- **Scoring.** Errors up to 1e-8 count as zero. Round medians to six significant digits for the precision of the external logs. Count lower, equal and higher medians across settings. These are descriptive comparisons, separate from the official competition ranking.
+
+| Comparator | Hybrid at 39,900 | Hybrid at 300,000 |
+|---|---:|---:|
+| Refined DPSO | **21**/0/6 | **21**/0/6 |
+| Same hybrid without repulsion | **20**/1/6 | **20**/1/6 |
+| RDE26 configured for 39,900 | 1/0/**26** | — |
+| RDE26 checkpoint / final | 13/0/**14** | 0/3/**24** |
+| DE-2LS checkpoint / final | **21**/0/6 | 0/2/**25** |
+| RDEx checkpoint / final | **21**/0/6 | 0/3/**24** |
+| L-SRTDE checkpoint / final | **22**/0/5 | 0/3/**24** |
+| ATDE | — | 0/3/**24** |
+
+On BBOB the hybrid scores **14**/2/4 against refined DPSO, **15**/3/2 against the same hybrid without repulsion and 3/0/**17** against BIPOP-CMA-ES. All comparisons were resolved. The hybrid was designed after inspecting the CEC comparison with refined DPSO.
+
 ## Additional baselines
 
 The baseline sweep uses 1,001 batches of 40 points, with no early stopping, restarts or local refinement. All methods use the same normalized box `[lb / width, ub / width]` and evaluate `f(width * x)`, where `width = ub - lb`. DE and CMA-ES reflect only out-of-bounds coordinates. In-bounds values pass through unchanged.
